@@ -19,6 +19,10 @@ Needs Xcode's Swift toolchain. Drag `build/Token Heist.app` to Applications if y
 want it in Launchpad. Drop a folder on the dock icon, or
 `open -a "Token Heist" ~/some/folder`, to skip the folder chooser.
 
+`scripts/release.sh` makes the Developer ID-signed build and disk image and
+copies the app into `/Applications` (`SKIP_INSTALL=1` to skip that). A copy
+that is running keeps the old version until you quit and reopen it.
+
 ## What the HUD shows
 
 | Element | Meaning |

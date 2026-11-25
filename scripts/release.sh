@@ -1,7 +1,9 @@
 #!/bin/bash
 # Builds Token Heist, signs it with a Developer ID certificate and packages it.
 #
-#   scripts/release.sh                       sign, verify, make dist/TokenHeist.dmg
+#   scripts/release.sh                       sign, verify, make dist/TokenHeist.dmg,
+#                                            and install into /Applications
+#   SKIP_INSTALL=1 scripts/release.sh        the same, without installing
 #   NOTARY_PROFILE=name scripts/release.sh   also notarise and staple
 #
 # SIGN_IDENTITY picks the certificate; by default the first "Developer ID
@@ -46,4 +48,8 @@ if [ -n "${NOTARY_PROFILE:-}" ]; then
 else
     echo "Signed (not notarised): $DMG"
     echo "Other Macs will block it until it is notarised; see the top of this script."
+fi
+
+if [ -z "${SKIP_INSTALL:-}" ]; then
+    ./scripts/install.sh
 fi
