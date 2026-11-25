@@ -1,11 +1,11 @@
 #!/bin/bash
-# Builds Sundown and assembles build/Sundown.app.
+# Builds the app (codename Sundown) and assembles "build/Token Heist.app".
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 swift build -c release
 BIN="$(swift build -c release --show-bin-path)"
-FINAL="build/Sundown.app"
+FINAL="build/Token Heist.app"
 # Assemble next to the final place, then swap it in with one rename, so a copy of
 # Sundown that is running never sees a half-built bundle.
 APP="build/.Sundown.staging.app"

@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Prefs.adoptOldSettings()
         NSApp.mainMenu = buildMenu()
         DebugCapture.installIfRequested()
         SessionWindowController.removeStaleSockets()
@@ -100,7 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 500),
                               styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
-        window.title = "Sundown"
+        window.title = Brand.name
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
@@ -168,13 +169,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             menu.addItem(item)
         }
 
-        submenu("Sundown") { menu in
-            add(menu, "About Sundown", #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
+        submenu(Brand.name) { menu in
+            add(menu, "About \(Brand.name)", #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
             menu.addItem(.separator())
-            add(menu, "Hide Sundown", #selector(NSApplication.hide(_:)), "h")
+            add(menu, "Hide \(Brand.name)", #selector(NSApplication.hide(_:)), "h")
             add(menu, "Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", modifiers: [.command, .option])
             menu.addItem(.separator())
-            add(menu, "Quit Sundown", #selector(NSApplication.terminate(_:)), "q")
+            add(menu, "Quit \(Brand.name)", #selector(NSApplication.terminate(_:)), "q")
         }
         submenu("File") { menu in
             add(menu, "New Session…", #selector(showChooser(_:)), "n", target: self)

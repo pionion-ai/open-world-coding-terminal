@@ -316,7 +316,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
             guard let self, let view, view === self.terminal else { return }
             self.model.plainShell = claude == nil
             if claude == nil {
-                view.feed(text: "\u{1B}[38;5;11mSundown couldn't find a working Claude Code.\u{1B}[0m\r\n"
+                view.feed(text: "\u{1B}[38;5;11m\(Brand.name) couldn't find a working Claude Code.\u{1B}[0m\r\n"
                     + "Looked in: \(Launcher.defaultCandidates.joined(separator: ", "))\r\n"
                     + "Install it from https://claude.com/claude-code, then use Run Again. Here is a plain shell meanwhile.\r\n\r\n")
             }

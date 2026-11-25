@@ -1,7 +1,7 @@
 #!/bin/bash
-# Builds Sundown, signs it with a Developer ID certificate and packages it.
+# Builds Token Heist, signs it with a Developer ID certificate and packages it.
 #
-#   scripts/release.sh                       sign, verify, make dist/Sundown.dmg
+#   scripts/release.sh                       sign, verify, make dist/TokenHeist.dmg
 #   NOTARY_PROFILE=name scripts/release.sh   also notarise and staple
 #
 # SIGN_IDENTITY picks the certificate; by default the first "Developer ID
@@ -20,7 +20,7 @@ if [ -z "$IDENTITY" ]; then
 fi
 
 ./scripts/bundle.sh
-APP="build/Sundown.app"
+APP="build/Token Heist.app"
 
 # Hardened runtime and a secure timestamp are both required for notarisation.
 # The helper is signed first, then the app around it.
@@ -29,12 +29,12 @@ codesign --force --options runtime --timestamp --entitlements Resources/Sundown.
 codesign --verify --deep --strict --verbose=2 "$APP"
 
 mkdir -p dist
-DMG="dist/Sundown.dmg"
+DMG="dist/TokenHeist.dmg"
 STAGE="$(mktemp -d)"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 rm -f "$DMG"
-hdiutil create -volname Sundown -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
+hdiutil create -volname "Token Heist" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
 rm -rf "$STAGE"
 codesign --force --timestamp --sign "$IDENTITY" "$DMG"
 

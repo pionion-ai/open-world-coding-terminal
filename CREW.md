@@ -1,6 +1,6 @@
 # The crew
 
-Sundown's commits are credited to its flamingo crew, the characters from the
+Token Heist's commits are credited to its flamingo crew, the characters from the
 launch splash. They are fictional: mascots, not people or GitHub accounts.
 Their addresses use the reserved `.invalid` domain, so they can never belong
 to anyone. The person who actually pushed each commit is recorded as its

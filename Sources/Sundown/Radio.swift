@@ -183,7 +183,7 @@ final class RadioModel: ObservableObject {
                 denied = problem.contains("-1743")
             } catch {}
             DispatchQueue.main.async {
-                if denied { self?.flash("ALLOW SUNDOWN IN SYSTEM SETTINGS ▸ PRIVACY & SECURITY ▸ AUTOMATION") }
+                if denied { self?.flash("ALLOW \(Brand.name.uppercased()) IN SYSTEM SETTINGS ▸ PRIVACY & SECURITY ▸ AUTOMATION") }
                 completion(output)
             }
         }

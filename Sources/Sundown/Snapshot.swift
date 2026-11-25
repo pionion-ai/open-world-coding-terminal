@@ -218,7 +218,7 @@ private struct IntroStill: View {
         ZStack {
             DuskScene(sun: 1)
             VStack(spacing: 10) {
-                Wordmark(size: 64)
+                TitleLockup(size: 70)
                 Text("A TERMINAL FOR CLAUDE CODE").font(Theme.mono(13, weight: .bold)).tracking(5).foregroundStyle(Theme.text.opacity(0.9))
             }.offset(y: -70)
         }

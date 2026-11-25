@@ -1,19 +1,23 @@
-# Sundown
+# Token Heist
 
-A Mac terminal made for one job: running Claude Code inside a neon-coast HUD.
-The look is original (dusk sky, palms, pink and teal neon); it uses no game
-artwork, logos or lettering.
+**TLV Edition.** A Mac terminal made for one job: running Claude Code inside a
+game-style HUD, set on the Tel Aviv Tayelet at sunset.
+
+All artwork, characters and lettering are original. This project is not affiliated with, endorsed by or connected to
+Anthropic or any game publisher. "Claude" and "Claude Code" are
+trademarks of Anthropic. In the source code the project goes by its codename,
+Sundown.
 
 ## Build and run
 
 ```sh
-./scripts/bundle.sh          # builds build/Sundown.app
-open build/Sundown.app
+./scripts/bundle.sh          # builds build/Token Heist.app
+open "build/Token Heist.app"
 ```
 
-Needs Xcode's Swift toolchain. Drag `build/Sundown.app` to Applications if you
+Needs Xcode's Swift toolchain. Drag `build/Token Heist.app` to Applications if you
 want it in Launchpad. Drop a folder on the dock icon, or
-`open -a Sundown ~/some/folder`, to skip the folder chooser.
+`open -a "Token Heist" ~/some/folder`, to skip the folder chooser.
 
 ## What the HUD shows
 
@@ -23,10 +27,10 @@ want it in Launchpad. Drop a folder on the dock icon, or
 | Cost | Claude Code's own estimate of the session cost. |
 | Radar | Sweeps while Claude works. Blips are tool calls: teal read, pink edit, orange shell, cream web, violet helper agent, yellow other. They fade over 20 seconds. |
 | NOW ▸ | What Claude is doing. `NO SIGNAL` means no events have arrived (plain shell, or hooks not loaded). |
-| Flamingo | Sundown's mascot acts out what Claude is doing: dozing (no signal), standing by, thinking, reading, pecking at an edit, running (shell), surfing (web), leading chicks (helper agents), jumping with a "!" (your move) and celebrating (job done). |
+| Flamingo | the app's mascot acts out what Claude is doing: dozing (no signal), standing by, thinking, reading, pecking at an edit, running (shell), surfing (web), leading chicks (helper agents), jumping with a "!" (your move) and celebrating (job done). |
 | 5H / WEEK dials | Your usage limits, as Claude Code reports them: share used, with the reset time in the tooltip. They turn red and throb from 90%. Shown only when Claude sends limit figures (subscription accounts, after the first reply). |
 | JOB DONE | Shown when Claude finishes a turn that ran 30 seconds or longer: time, tool calls, cost of the turn. Gone after 3 seconds or on any key. Quick turns finish quietly. |
-| Pink title strip | Claude is waiting on you. If Sundown is in the background the dock icon bounces and a notification is posted. |
+| Pink title strip | Claude is waiting on you. If Token Heist is in the background the dock icon bounces and a notification is posted. |
 
 ## Loadout menu
 
@@ -104,7 +108,7 @@ Text is SF Mono Medium 14 by default (⌘T to change). **View ▸ Smooth Text**
 **View ▸ GPU Text Rendering** (off by default) draws text on the GPU with
 weight-corrected blending; try it if text looks thin or ragged.
 
-Claude Code draws a grid of fixed-width characters, so Sundown cannot use a
+Claude Code draws a grid of fixed-width characters, so Token Heist cannot use a
 proportional font or animate individual letters.
 
 ## Radio
@@ -116,7 +120,7 @@ link, API key or network access; the music app must be installed.
 
 - The station ring turns under a fixed needle like a tuner, a record spins in
   the middle while music plays, and tuning in throws a burst of static. The
-  dancing spectrum is decoration: Sundown cannot hear the music.
+  dancing spectrum is decoration: Token Heist cannot hear the music.
 - **Now-playing line:** ⌘⇧R (or "Show top line" in the dial) pins a line under
   the title strip with an on-air light, the station, the scrolling track and
   play, next and previous buttons. It appears by itself the first time you
@@ -125,7 +129,7 @@ link, API key or network access; the music app must be installed.
   on a playlist, album or artist, then press "+ Add copied link" and name it.
   Up to 10, stored in `~/Library/Application Support/Sundown/stations.json`.
 - **Apple Music stations** are your first 10 playlists.
-- The first use makes macOS ask whether Sundown may control the music app.
+- The first use makes macOS ask whether Token Heist may control the music app.
   If you decline, enable it later in System Settings ▸ Privacy & Security ▸
   Automation.
 - Nothing is asked of either app until you open the radio for the first time.
@@ -148,7 +152,7 @@ Loadout menu; clicking the flamingo opens the wheel too.
 | ⌘T | Choose a font |
 | View ▸ Play Intro at Launch | Turn the title card on or off |
 
-## What Sundown does to Claude Code
+## What Token Heist does to Claude Code
 
 - It starts Claude through your login shell with
   `claude --settings ~/Library/Application Support/Sundown/claude-settings.json`.
@@ -156,9 +160,9 @@ Loadout menu; clicking the flamingo opens the wheel too.
 - That file adds hooks that forward events to the window. Checked against
   Claude Code 2.1.332: these are added to your own hooks, which keep running.
 - It sets a status line that feeds the HUD and prints the folder name. Inside
-  Sundown this replaces your own status line.
+  Token Heist this replaces your own status line.
 - Claude draws most of its interface in fixed colours. To make it follow the
-  Sundown palette, run `/theme` in Claude and pick "dark (ANSI colors)".
+  Token Heist palette, run `/theme` in Claude and pick "dark (ANSI colors)".
 - Claude Code is looked for in `~/.local/bin`, `/opt/homebrew/bin`,
   `/usr/local/bin` and `~/.claude/local`. If none works you get a plain shell.
 

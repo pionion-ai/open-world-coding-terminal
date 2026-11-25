@@ -109,15 +109,44 @@ struct DuskScene: View {
     }
 }
 
-/// The SUNDOWN wordmark.
+/// The app's name as shown to the user. "Sundown" remains the project's internal codename.
+enum Brand {
+    static let name = "Token Heist"
+    static let edition = "TLV EDITION"
+}
+
+/// The one-line wordmark, used where space is tight.
 struct Wordmark: View {
     var size: CGFloat
     var body: some View {
-        Text("SUNDOWN")
+        Text(Brand.name.uppercased())
             .font(Theme.display(size))
-            .tracking(size * 0.32)
+            .tracking(size * 0.14)
+            .lineLimit(1).minimumScaleFactor(0.5)
             .foregroundStyle(LinearGradient(colors: [Theme.yellow, Theme.orange, Theme.pink], startPoint: .top, endPoint: .bottom))
             .glow(Theme.pink, radius: size * 0.22)
+    }
+}
+
+/// The full title: the name stacked large, with the edition on a slanted tag beneath.
+/// `size` is the height of the biggest line.
+struct TitleLockup: View {
+    var size: CGFloat
+    var body: some View {
+        VStack(spacing: size * 0.02) {
+            Text("TOKEN").font(Theme.display(size * 0.52)).tracking(size * 0.09)
+            Text("HEIST").font(Theme.display(size)).tracking(size * 0.07).padding(.top, -size * 0.12)
+            Text(Brand.edition).font(Theme.display(size * 0.24)).tracking(size * 0.05)
+                .foregroundStyle(Theme.background)
+                .padding(.horizontal, size * 0.26).padding(.vertical, size * 0.045)
+                .background(Slant().fill(LinearGradient(colors: [Theme.teal, Color(nsColor: NSColor(hex: 0x3DF5B0))], startPoint: .leading, endPoint: .trailing)))
+                .glow(Theme.teal, radius: size * 0.05)
+                .rotationEffect(.degrees(-3))
+                .padding(.top, size * 0.03)
+        }
+        .lineLimit(1).fixedSize()
+        .foregroundStyle(LinearGradient(colors: [Theme.yellow, Theme.orange, Theme.pink], startPoint: .top, endPoint: .bottom))
+        .glow(Theme.pink, radius: size * 0.1)
     }
 }
 
@@ -130,7 +159,7 @@ struct IntroView: View {
         ZStack {
             DuskScene(sun: sun)
             VStack(spacing: 10) {
-                Wordmark(size: 64)
+                TitleLockup(size: 70)
                 Text("A TERMINAL FOR CLAUDE CODE")
                     .font(Theme.mono(13, weight: .bold)).tracking(5).foregroundStyle(Theme.text.opacity(0.9))
             }

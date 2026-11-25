@@ -42,7 +42,9 @@ struct TitleBand: View {
             Theme.pink.opacity(state.phase == .waitingOnUser && model.hudVisible ? (pulse ? 0.75 : 0.15) : 0)
             if model.hudVisible {
                 HStack(spacing: 14) {
-                    Wordmark(size: 15)
+                    Wordmark(size: 13).fixedSize()
+                    Text("TLV").font(Theme.mono(9, weight: .heavy)).tracking(1).foregroundStyle(Theme.background)
+                        .padding(.horizontal, 5).padding(.vertical, 1.5).background(Capsule().fill(Theme.teal)).fixedSize()
                     Text(model.folder.tildePath)
                         .font(Theme.mono(11.5, weight: .medium)).foregroundStyle(Theme.text.opacity(0.85))
                         .lineLimit(1).truncationMode(.head)

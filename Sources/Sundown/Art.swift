@@ -29,14 +29,15 @@ enum Art {
     static var splashSlides: [SplashSlide]? {
         guard let place = image("tayelet") else { return nil }
         var slides = [SplashSlide(image: place, title: "THE TAYELET", subtitle: "TEL AVIV, SUNDOWN", captionOnRight: false)]
-        let rest: [(String, String, String, Bool)] = [
-            ("locals", "THE LOCALS", "THE OLDEST LINE ON THE TAYELET", true),
-            ("athlete", "THE ATHLETE", "NEVER SKIPS BEACH DAY", false),
-            ("crew", "THE CREW", "HELPERS ON CALL", false),
+        // The focus is where the slide's characters are, so cropping and zoom keep them in view.
+        let rest: [(String, String, String, Bool, UnitPoint)] = [
+            ("locals", "THE LOCALS", "THE OLDEST LINE ON THE TAYELET", true, UnitPoint(x: 0.5, y: 0.6)),
+            ("athlete", "THE ATHLETE", "NEVER SKIPS BEACH DAY", false, UnitPoint(x: 1, y: 0.8)),
+            ("crew", "THE CREW", "HELPERS ON CALL", false, UnitPoint(x: 0.5, y: 1)),
         ]
-        for (name, title, subtitle, onRight) in rest {
+        for (name, title, subtitle, onRight, focus) in rest {
             if let picture = image(name) {
-                slides.append(SplashSlide(image: picture, title: title, subtitle: subtitle, captionOnRight: onRight))
+                slides.append(SplashSlide(image: picture, title: title, subtitle: subtitle, captionOnRight: onRight, focus: focus))
             }
         }
         return slides
@@ -48,6 +49,8 @@ struct SplashSlide {
     let title: String
     let subtitle: String
     let captionOnRight: Bool
+    /// The part of the picture that must stay in view, in unit coordinates.
+    var focus = UnitPoint.center
 }
 
 /// A slanted panel that sweeps across to reveal a slide. `progress` runs 0 to 1.
@@ -100,7 +103,8 @@ struct SplashView: View {
                     ForEach(Array(slides.enumerated()), id: \.offset) { index, slide in
                         let local = t - Double(index) * Self.slideTime
                         if local >= 0 {
-                            picture(slide.image, index: index, local: local, size: size)
+                            // Pictures sit between the cinema bars, so nothing at their edges is hidden.
+                            picture(slide, index: index, local: local, size: CGSize(width: size.width, height: size.height - bar * 2))
                                 .mask(Wipe(progress: CGFloat(Self.ease(min(1, local / 0.5))), fromRight: index % 2 == 1))
                         }
                     }
@@ -130,14 +134,19 @@ struct SplashView: View {
     private static func ease(_ x: Double) -> Double { 1 - pow(1 - max(0, min(1, x)), 3) }
 
     /// A slide filling the window, slowly zooming out and drifting sideways.
-    private func picture(_ image: NSImage, index: Int, local: Double, size: CGSize) -> some View {
+    private func picture(_ slide: SplashSlide, index: Int, local: Double, size: CGSize) -> some View {
         let travel = min(1, local / (Self.slideTime * 1.6))
         let direction: CGFloat = index % 2 == 0 ? -1 : 1
-        return Image(nsImage: image)
+        let focus = slide.focus
+        let alignment = Alignment(horizontal: focus.x < 0.34 ? .leading : focus.x > 0.66 ? .trailing : .center,
+                                  vertical: focus.y < 0.34 ? .top : focus.y > 0.66 ? .bottom : .center)
+        // Off-centre slides drift less, so their subject never slides out of the frame.
+        let drift: CGFloat = alignment.horizontal == .center ? 0.02 : 0
+        return Image(nsImage: slide.image)
             .resizable().interpolation(.high).scaledToFill()
-            .frame(width: size.width, height: size.height)
-            .scaleEffect(1.14 - 0.07 * travel)
-            .offset(x: direction * size.width * 0.025 * (travel - 0.5) * 2)
+            .frame(width: size.width, height: size.height, alignment: alignment)
+            .scaleEffect(1.09 - 0.06 * travel, anchor: focus)
+            .offset(x: direction * size.width * drift * (travel - 0.5) * 2)
             .clipped()
     }
 
@@ -166,7 +175,7 @@ struct SplashView: View {
         return ZStack {
             Theme.background.opacity(0.74 * landed)
             VStack(spacing: size.height * 0.02) {
-                Wordmark(size: max(40, size.height * 0.15))
+                TitleLockup(size: max(44, size.height * 0.19))
                     .scaleEffect(1.9 - 0.9 * landed)
                     .opacity(min(1, max(0, x * 2.5)))
                 Text("A TERMINAL FOR CLAUDE CODE").font(Theme.mono(max(11, size.height * 0.024), weight: .bold)).tracking(6)

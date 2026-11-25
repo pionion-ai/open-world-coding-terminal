@@ -42,7 +42,7 @@ struct ChooserView: View {
 
     private var folders: some View {
         VStack(spacing: 16) {
-            Wordmark(size: 34).padding(.top, 34)
+            TitleLockup(size: 46).padding(.top, 30)
             Text("PICK YOUR SPOT").font(Theme.mono(11, weight: .bold)).tracking(5).foregroundStyle(Theme.text.opacity(0.8))
 
             VStack(spacing: 6) {

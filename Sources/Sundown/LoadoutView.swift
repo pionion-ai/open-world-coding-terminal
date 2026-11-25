@@ -96,7 +96,7 @@ struct LoadoutView: View {
                 ForEach(actions, id: \.self) { row in LoadoutRow(model: model, row: row) }
                 Text("$ " + menu.commandPreview).font(Theme.mono(10.5, weight: .medium)).foregroundStyle(Theme.teal.opacity(0.9))
                     .lineLimit(1).truncationMode(.middle).padding(.top, 14).padding(.leading, 22)
-                    .help("The command Sundown will run (plus its own --settings file)")
+                    .help("The command that will run (plus the app's own --settings file)")
                 Text(keys).font(Theme.mono(10, weight: .bold)).tracking(1).foregroundStyle(Theme.text.opacity(0.6))
                     .padding(.top, 10).padding(.leading, 22)
             }
