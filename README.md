@@ -215,4 +215,5 @@ Setting `SUNDOWN_DEBUG_CAPTURE=<folder>` makes the app save a picture of its
 windows there on `SIGUSR1`. The terminal's background is drawn by a layer and
 shows as transparent in those pictures.
 
-Design and plan: `docs/superpowers/`.
+Builder's handbook: `docs/PROJECT.md` (architecture, verified facts, past
+bugs, known gaps, open decisions). Design notes: `docs/superpowers/`.
