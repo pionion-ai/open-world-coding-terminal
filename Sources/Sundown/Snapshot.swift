@@ -105,7 +105,12 @@ enum Snapshot {
         let wheelRing = WheelModel(custom: [], busy: true) { _, _ in }
         _ = wheelRing.wheel.activate()
         wheelRing.wheel.select(1)
-        for (name, wheel) in [("wheel-root", wheelRoot), ("wheel-model-busy", wheelRing)] {
+        let wheelMany = WheelModel(custom: ["anthropic-news", "app-publish", "codex-parallel", "deepstream-dev", "docx", "find-skills", "gemini-docs",
+                                            "gemini-image", "gemini-opinion", "gemini-parallel", "gemini-research", "google-gemini-news"], busy: false) { _, _ in }
+        wheelMany.wheel.select(wheelMany.wheel.items.count - 1)
+        _ = wheelMany.wheel.activate()
+        wheelMany.wheel.select(10)
+        for (name, wheel) in [("wheel-root", wheelRoot), ("wheel-model-busy", wheelRing), ("wheel-many", wheelMany)] {
             let host = SessionModel(folder: working.folder)
             host.state = working.state
             host.queued = name == "wheel-model-busy" ? "/compact" : nil

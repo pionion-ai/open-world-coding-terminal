@@ -95,7 +95,14 @@ public enum EventParser {
             return .toolStarted(kind: kind, name: tool, target: target(for: kind, input: dict["tool_input"] as? [String: Any]))
         case "PostToolUse", "PostToolUseFailure": return .toolFinished
         case "StopFailure": return .turnFailed
-        case "Notification": return .needsAttention(message: dict["message"] as? String ?? "")
+        case "Notification":
+            let message = dict["message"] as? String ?? ""
+            // "Claude is waiting for your input" after a quiet minute is not a request for
+            // anything: Claude is simply idle, and must not be treated as blocked on the user.
+            if dict["notification_type"] as? String == "idle_prompt" || message.lowercased().contains("waiting for your input") {
+                return nil
+            }
+            return .needsAttention(message: message)
         case "Stop": return .turnFinished
         case "SubagentStop": return .agentFinished
         default: return nil

@@ -132,15 +132,27 @@ struct WheelView: View {
                 sector.fill(Color(nsColor: NSColor(hex: 0x24134A)).opacity(0.94))
                 sector.stroke(Theme.violet.opacity(0.55), lineWidth: 1)
             }
-            VStack(spacing: 2) {
-                Text(item.title).font(Theme.display(item.title.count > 9 ? 11 : 14)).tracking(1)
+            if count > 8 {
+                // Many slices are too narrow for level text, so each label runs along its
+                // slice from hub to rim, turned so it never reads upside down.
+                let leftHalf = cos(angle) < -0.001
+                Text(item.title).font(Theme.display(12)).tracking(0.5)
                     .foregroundStyle(selected ? Theme.background : Theme.text)
-                    .lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: 104)
-                if item.opensRing {
-                    Text("• • •").font(Theme.mono(7, weight: .heavy)).foregroundStyle(selected ? Theme.background.opacity(0.8) : Theme.teal)
+                    .lineLimit(1).minimumScaleFactor(0.55)
+                    .frame(width: outer - inner - 18, alignment: leftHalf ? .trailing : .leading)
+                    .rotationEffect(.radians(angle + (leftHalf ? .pi : 0)))
+                    .offset(x: cos(angle) * middle, y: sin(angle) * middle)
+            } else {
+                VStack(spacing: 2) {
+                    Text(item.title).font(Theme.display(item.title.count > 9 ? 11 : 14)).tracking(1)
+                        .foregroundStyle(selected ? Theme.background : Theme.text)
+                        .lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: 104)
+                    if item.opensRing {
+                        Text("• • •").font(Theme.mono(7, weight: .heavy)).foregroundStyle(selected ? Theme.background.opacity(0.8) : Theme.teal)
+                    }
                 }
+                .offset(x: cos(angle) * middle, y: sin(angle) * middle)
             }
-            .offset(x: cos(angle) * middle, y: sin(angle) * middle)
         }
         .animation(.spring(duration: 0.2), value: selected)
     }

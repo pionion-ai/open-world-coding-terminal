@@ -134,7 +134,7 @@ final class SessionStateTests: XCTestCase {
     func testAttentionWhileIdleReturnsToIdleNotWorking() {
         var s = SessionState()
         s.apply(.sessionStart, now: t0)
-        s.apply(.needsAttention(message: "Claude is waiting for your input"), now: t0)
+        s.apply(.needsAttention(message: "Claude needs your permission to use Edit"), now: t0)
         XCTAssertEqual(s.phase, .waitingOnUser)
         s.apply(.promptSubmitted, now: t0)
         XCTAssertEqual(s.phase, .working)

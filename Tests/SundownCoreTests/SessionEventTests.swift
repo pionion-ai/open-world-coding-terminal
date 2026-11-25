@@ -100,4 +100,11 @@ final class SessionEventTests: XCTestCase {
             XCTAssertNil(snap.week, s)
         }
     }
+
+    func testIdleReminderIsNotARequestForAttention() {
+        XCTAssertNil(parse(#"{"hook_event_name":"Notification","notification_type":"idle_prompt","message":"Claude is waiting for your input"}"#))
+        XCTAssertNil(parse(#"{"hook_event_name":"Notification","message":"Claude is waiting for your input"}"#))
+        XCTAssertEqual(parse(#"{"hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission to use Bash"}"#),
+                       .needsAttention(message: "Claude needs your permission to use Bash"))
+    }
 }
