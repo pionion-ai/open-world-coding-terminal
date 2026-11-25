@@ -23,6 +23,9 @@ want it in Launchpad. Drop a folder on the dock icon, or
 copies the app into `/Applications` (`SKIP_INSTALL=1` to skip that). A copy
 that is running keeps the old version until you quit and reopen it.
 
+On the start screen, the small ✕ on a folder row removes it from the recent
+list; the folder itself is not touched.
+
 ## What the HUD shows
 
 | Element | Meaning |

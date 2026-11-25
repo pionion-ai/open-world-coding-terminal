@@ -138,7 +138,9 @@ enum Snapshot {
             }
         }
         let recents = [working.folder, URL(fileURLWithPath: NSHomeDirectory() + "/Projects/website")]
-        save(ChooserView(recents: recents, state: ChooserState(), pick: { _, _ in }, browse: {}, introID: ObjectIdentifier(silent))
+        let listed = ChooserState()
+        listed.recents = recents
+        save(ChooserView(state: listed, pick: { _, _ in }, browse: {}, introID: ObjectIdentifier(silent))
             .frame(width: 820, height: 500), "chooser", in: folder)
 
         let picked = ChooserState()
@@ -146,7 +148,7 @@ enum Snapshot {
                                      folder: working.folder) { _, _ in }
         start.menu.select(.effort)
         picked.menu = start
-        save(ChooserView(recents: recents, state: picked, pick: { _, _ in }, browse: {}, introID: ObjectIdentifier(silent))
+        save(ChooserView(state: picked, pick: { _, _ in }, browse: {}, introID: ObjectIdentifier(silent))
             .frame(width: 820, height: 500), "loadout-start", in: folder)
 
         let paused = SessionModel(folder: working.folder)

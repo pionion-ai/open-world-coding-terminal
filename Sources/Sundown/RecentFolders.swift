@@ -14,6 +14,13 @@ enum RecentFolders {
             .map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
 
+    static func remove(_ folder: URL) {
+        let path = folder.standardizedFileURL.path
+        var paths = UserDefaults.standard.stringArray(forKey: key) ?? []
+        paths.removeAll { $0 == path }
+        UserDefaults.standard.set(paths, forKey: key)
+    }
+
     static func add(_ folder: URL) {
         let path = folder.standardizedFileURL.path
         var paths = UserDefaults.standard.stringArray(forKey: key) ?? []

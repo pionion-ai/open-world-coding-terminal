@@ -114,8 +114,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(hex: Theme.backgroundHex)
         IntroGate.shared.claim(for: window)
+        chooserState.recents = RecentFolders.all
         window.contentView = NSHostingView(rootView: ChooserView(
-            recents: RecentFolders.all,
             state: chooserState,
             pick: { [weak self] folder, quick in self?.pick(folder, quick: quick) },
             browse: { [weak self] in self?.browse() },

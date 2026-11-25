@@ -3,12 +3,19 @@ import SwiftUI
 /// What the start window is showing: the folder list, or the Loadout for a chosen folder.
 final class ChooserState: ObservableObject {
     @Published var menu: LoadoutMenuModel?
+    @Published var recents: [URL] = RecentFolders.all
+
+    /// Takes one folder off the list. Nothing on disk is touched.
+    func forget(_ folder: URL) {
+        RecentFolders.remove(folder)
+        recents = RecentFolders.all
+    }
 }
 
 /// The launch screen: pick a folder, then its loadout.
 struct ChooserView: View {
-    var recents: [URL]
     @ObservedObject var state: ChooserState
+    private var recents: [URL] { state.recents }
     /// Called with the folder and whether to skip the Loadout (⌥-click).
     var pick: (URL, Bool) -> Void
     var browse: () -> Void
@@ -54,7 +61,8 @@ struct ChooserView: View {
                     Text("No recent folders yet").font(Theme.mono(12, weight: .medium)).foregroundStyle(Theme.dim).padding(.vertical, 18)
                 }
                 ForEach(recents.prefix(6), id: \.path) { folder in
-                    FolderRow(folder: folder) { pick(folder, NSEvent.modifierFlags.contains(.option)) }
+                    FolderRow(folder: folder, action: { pick(folder, NSEvent.modifierFlags.contains(.option)) },
+                              forget: { state.forget(folder) })
                 }
             }
             .frame(width: 480)
@@ -72,7 +80,9 @@ struct ChooserView: View {
 private struct FolderRow: View {
     var folder: URL
     var action: () -> Void
+    var forget: () -> Void
     @State private var hovering = false
+    @State private var overForget = false
 
     var body: some View {
         Button(action: action) {
@@ -92,5 +102,20 @@ private struct FolderRow: View {
         .buttonStyle(.plain)
         .focusEffectDisabled()
         .onHover { hovering = $0 }
+        // A sibling of the row's button, not a child, so clicking it never opens the folder.
+        .overlay(alignment: .trailing) {
+            Button(action: forget) {
+                Text("✕").font(Theme.mono(10, weight: .heavy))
+                    .foregroundStyle(overForget ? Theme.background : Theme.text.opacity(0.75))
+                    .frame(width: 20, height: 20)
+                    .background(Circle().fill(overForget ? Theme.pink : Color.white.opacity(0.10)))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain).focusEffectDisabled()
+            .onHover { overForget = $0 }
+            .help("Remove from this list. The folder itself is not touched.")
+            .padding(.trailing, 10)
+            .opacity(hovering || overForget ? 1 : 0.45)
+        }
     }
 }
