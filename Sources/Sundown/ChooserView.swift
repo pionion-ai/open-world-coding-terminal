@@ -25,10 +25,14 @@ struct ChooserView: View {
                 DuskScene(sun: 1)
                 Theme.background.opacity(0.55)
             }
-            if let menu = state.menu {
-                LoadoutView(model: menu).transition(.opacity)
-            } else {
-                folders.transition(.opacity)
+            // Nothing interactive exists while the splash plays: macOS draws a control's
+            // keyboard-focus ring above everything else in the window, splash included.
+            if gate.owner != introID {
+                if let menu = state.menu {
+                    LoadoutView(model: menu).transition(.opacity)
+                } else {
+                    folders.transition(.opacity)
+                }
             }
             if gate.owner == introID {
                 LaunchIntro().transition(.opacity)
@@ -86,6 +90,7 @@ private struct FolderRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .focusEffectDisabled()
         .onHover { hovering = $0 }
     }
 }

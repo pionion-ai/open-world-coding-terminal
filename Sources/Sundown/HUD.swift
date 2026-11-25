@@ -242,6 +242,7 @@ struct BandButton: View {
                 .background(color).clipShape(Capsule())
         }
         .buttonStyle(.plain)
+        .focusEffectDisabled()
     }
 }
 
