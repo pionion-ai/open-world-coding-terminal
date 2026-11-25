@@ -58,7 +58,9 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         window.backgroundColor = NSColor(hex: Theme.backgroundHex)
         window.minSize = NSSize(width: 520, height: 320)
         window.appearance = NSAppearance(named: .darkAqua)
-        window.tabbingMode = .disallowed
+        // New windows stay separate; ⌘T joins a session to this window as a tab.
+        window.tabbingMode = .automatic
+        window.tabbingIdentifier = "SundownSession"
         super.init(window: window)
         window.delegate = self
         window.center()
@@ -72,7 +74,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         IntroGate.shared.claim(for: model)
         startListening()
         store.save(loadout, for: folder)
-        startSession(flags: loadout.flags())
+        startSession(flags: loadout.flags(), shell: loadout.session == .shell)
 
         pruneTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             guard let self, !self.model.state.blips.isEmpty else { return }
@@ -160,6 +162,11 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         }
 
         jobBandHeight = job.heightAnchor.constraint(equalToConstant: JobBand.height)
+        let hugTitle = radioLine.topAnchor.constraint(equalTo: title.bottomAnchor)
+        hugTitle.priority = .defaultLow
+        if let guide = window.contentLayoutGuide as? NSLayoutGuide {
+            radioLine.topAnchor.constraint(greaterThanOrEqualTo: guide.topAnchor).isActive = true
+        }
         let phoneTrailing = phone.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -(model.intelShown ? IntelView.width : 0))
         self.phoneTrailing = phoneTrailing
         // Hidden whenever there is no phone to show, so the area stays click-through.
@@ -196,7 +203,9 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
             job.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             jobBandHeight,
 
-            radioLine.topAnchor.constraint(equalTo: title.bottomAnchor),
+            // Below the title band, and below the tab bar when the window has tabs.
+            radioLine.topAnchor.constraint(greaterThanOrEqualTo: title.bottomAnchor),
+            hugTitle,
             radioLine.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             radioLine.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             lineHeight,
@@ -300,7 +309,14 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         }
     }
 
-    private func startSession(flags: [String]) {
+    /// The loadout a new tab beside this one starts with: the same choices, in a fresh conversation.
+    var loadoutForNewTab: Loadout {
+        var copy = loadout
+        if copy.session != .shell { copy.session = .new }
+        return copy
+    }
+
+    private func startSession(flags: [String], shell wantsShell: Bool = false) {
         cancelQueued()
         model.world = World(projectRoot: model.folder.standardizedFileURL.path)
         clearPhone()
@@ -314,8 +330,11 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
 
         let launch: (String?) -> Void = { [weak self, weak view] claude in
             guard let self, let view, view === self.terminal else { return }
+            let claude = wantsShell ? nil : claude
             self.model.plainShell = claude == nil
-            if claude == nil {
+            // The window title is what a tab shows, so tell shells and Claude sessions apart.
+            self.window?.title = claude == nil ? "\(self.model.folder.lastPathComponent) · shell" : self.model.folder.lastPathComponent
+            if claude == nil && !wantsShell {
                 view.feed(text: "\u{1B}[38;5;11m\(Brand.name) couldn't find a working Claude Code.\u{1B}[0m\r\n"
                     + "Looked in: \(Launcher.defaultCandidates.joined(separator: ", "))\r\n"
                     + "Install it from https://claude.com/claude-code, then use Run Again. Here is a plain shell meanwhile.\r\n\r\n")
@@ -328,7 +347,9 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
                               environment: self.environment(), currentDirectory: self.model.folder.path)
         }
 
-        if let cached = Self.cachedClaude, cached != nil {
+        if wantsShell {
+            launch(nil)
+        } else if let cached = Self.cachedClaude, cached != nil {
             launch(cached)
         } else {
             // Checking candidates runs each one, so keep it off the main thread.
@@ -688,7 +709,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
             loadout = menu.loadout
             store.save(loadout, for: model.folder)
             closeMenu()
-            startSession(flags: menu.flags(for: action))
+            startSession(flags: menu.flags(for: action), shell: menu.startsShell(for: action))
         }
     }
 

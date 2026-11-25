@@ -5,6 +5,7 @@ import AppKit
 /// without screen-recording permission.
 enum DebugCapture {
     private static var source: DispatchSourceSignal?
+    private static var tabSource: DispatchSourceSignal?
 
     static func installIfRequested() {
         guard let folder = ProcessInfo.processInfo.environment["SUNDOWN_DEBUG_CAPTURE"], !folder.isEmpty else { return }
@@ -21,5 +22,16 @@ enum DebugCapture {
         }
         source.resume()
         self.source = source
+
+        // SIGUSR2 opens a Claude tab and a shell tab, so tabs can be checked without key presses.
+        signal(SIGUSR2, SIG_IGN)
+        let tabs = DispatchSource.makeSignalSource(signal: SIGUSR2, queue: .main)
+        tabs.setEventHandler {
+            guard let delegate = NSApp.delegate as? AppDelegate else { return }
+            delegate.newTab(nil)
+            delegate.newShellTab(nil)
+        }
+        tabs.resume()
+        tabSource = tabs
     }
 }

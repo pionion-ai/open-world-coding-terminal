@@ -107,7 +107,7 @@ keep saying THINKING until your next prompt.
 
 ## Text
 
-Text is SF Mono Medium 14 by default (⌘T to change). **View ▸ Smooth Text**
+Text is SF Mono Medium 14 by default (View ▸ Font… to change). **View ▸ Smooth Text**
 (on by default) cross-fades new output in rather than snapping it.
 **View ▸ GPU Text Rendering** (off by default) draws text on the GPU with
 weight-corrected blending; try it if text looks thin or ragged.
@@ -147,6 +147,20 @@ link, API key or network access; the music app must be installed.
 The bottom strip has COMMANDS and LOADOUT buttons that open the wheel and the
 Loadout menu; clicking the flamingo opens the wheel too.
 
+## Tabs and plain shells
+
+- **⌘T** opens another Claude session in the same folder as a tab of the
+  current window, with the same loadout and a fresh conversation. Each tab
+  has its own HUD, mission, crew, map and phone.
+- **⌘⇧T** opens a plain login shell as a tab: no Claude, so tmux, vim, ssh
+  and the like run as in any terminal. The HUD shows NO SIGNAL there.
+- In the Loadout, set **Session** to **Plain shell** to start a window that
+  way. If you start `claude` yourself inside a plain shell, the HUD stays
+  silent, because the app's hooks are only added when it starts Claude.
+- Window ▸ Move Tab to New Window, Merge All Windows and Show Tab Bar are the
+  standard macOS tab commands.
+- ⌘N still opens a separate window through the folder chooser.
+
 ## Shortcuts
 
 | Keys | Action |
@@ -159,7 +173,8 @@ Loadout menu; clicking the flamingo opens the wheel too.
 | ⌘P | Loadout / pause menu |
 | ⌘⇧U | Show or hide the HUD |
 | ⌘+ / ⌘− | Bigger or smaller text |
-| ⌘T | Choose a font |
+| ⌘T | New tab (same folder and loadout) |
+| ⌘⇧T | New plain-shell tab |
 | View ▸ Play Intro at Launch | Turn the title card on or off |
 
 ## What Token Heist does to Claude Code

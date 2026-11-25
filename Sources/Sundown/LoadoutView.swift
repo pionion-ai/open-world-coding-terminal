@@ -140,6 +140,7 @@ private struct LoadoutRow: View {
             Spacer(minLength: 0)
         }
         .padding(.leading, 22).padding(.trailing, 16).frame(height: 34)
+        .opacity(menu.applies(row) || selected ? 1 : 0.35)
         .background {
             if selected {
                 Slant().fill(LinearGradient(colors: [Theme.pink, Theme.orange], startPoint: .leading, endPoint: .trailing))

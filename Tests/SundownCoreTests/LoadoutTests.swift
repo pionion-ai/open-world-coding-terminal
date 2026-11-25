@@ -73,6 +73,8 @@ final class LoadoutTests: XCTestCase {
         XCTAssertEqual(menu.loadout.model, .haiku)
         menu.select(.session)
         menu.change(-1)
+        XCTAssertEqual(menu.loadout.session, .shell)
+        menu.change(-1)
         XCTAssertEqual(menu.loadout.session, .pick)
         menu.select(.action(.start))
         let before = menu.loadout
@@ -111,5 +113,27 @@ final class LoadoutTests: XCTestCase {
     func testEndedMenu() {
         let menu = LoadoutMenu(mode: .ended, loadout: Loadout())
         XCTAssertEqual(menu.rows, [.model, .effort, .permissions, .session, .action(.start), .action(.otherFolder)])
+    }
+
+    func testPlainShell() {
+        let shell = Loadout(model: .opus, effort: .high, session: .shell)
+        XCTAssertEqual(shell.flags(), ["--model", "opus", "--effort", "high"], "no conversation flag for a shell")
+        var menu = LoadoutMenu(mode: .start, loadout: shell)
+        XCTAssertTrue(menu.startsShell(for: .start))
+        XCTAssertFalse(menu.startsShell(for: .restart))
+        XCTAssertEqual(menu.commandPreview, "your login shell (no Claude)")
+        XCTAssertFalse(menu.applies(.model))
+        XCTAssertFalse(menu.applies(.effort))
+        XCTAssertFalse(menu.applies(.permissions))
+        XCTAssertTrue(menu.applies(.session))
+        menu.select(.session)
+        menu.change(1)
+        XCTAssertEqual(menu.loadout.session, .new)
+        XCTAssertTrue(menu.applies(.model))
+        XCTAssertFalse(menu.startsShell(for: .start))
+        let pause = LoadoutMenu(mode: .pause, loadout: shell)
+        XCTAssertTrue(pause.applies(.model), "from a shell window the pause menu starts Claude, so its rows apply")
+        XCTAssertEqual(pause.flags(for: .restart), ["--model", "opus", "--effort", "high", "--continue"])
+        XCTAssertEqual(try JSONDecoder().decode(Loadout.self, from: JSONEncoder().encode(shell)), shell)
     }
 }

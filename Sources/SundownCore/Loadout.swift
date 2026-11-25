@@ -8,7 +8,8 @@ public struct Loadout: Codable, Equatable, Sendable {
     /// The modes that switch permission checks off (`bypassPermissions`, `dontAsk`) are
     /// deliberately not offered, so a stray key press cannot select them.
     public enum Permissions: String, Codable, CaseIterable, Sendable { case standard = "default", manual, acceptEdits, plan, auto }
-    public enum Session: String, Codable, CaseIterable, Sendable { case new, continueLast, pick }
+    /// `shell` starts the user's login shell with no Claude at all.
+    public enum Session: String, Codable, CaseIterable, Sendable { case new, continueLast, pick, shell }
 
     public var model: Model
     public var effort: Effort
@@ -41,7 +42,7 @@ public struct Loadout: Codable, Equatable, Sendable {
         if effort != .standard { flags += ["--effort", effort.rawValue] }
         if permissions != .standard { flags += ["--permission-mode", permissions.rawValue] }
         switch override ?? session {
-        case .new: break
+        case .new, .shell: break
         case .continueLast: flags.append("--continue")
         case .pick: flags.append("--resume")
         }
@@ -95,6 +96,12 @@ public struct LoadoutMenu: Equatable, Sendable {
     public let rows: [Row]
     public var loadout: Loadout
     public private(set) var selected: Int
+
+    /// Model, effort and permissions mean nothing to a plain shell.
+    public func applies(_ row: Row) -> Bool {
+        guard mode != .pause, loadout.session == .shell else { return true }
+        return row != .model && row != .effort && row != .permissions
+    }
 
     public init(mode: Mode, loadout: Loadout) {
         self.mode = mode
@@ -158,7 +165,13 @@ public struct LoadoutMenu: Equatable, Sendable {
         }
     }
 
+    /// True when this action starts a plain shell, not Claude Code.
+    public func startsShell(for action: Action) -> Bool {
+        action == .start && loadout.session == .shell
+    }
+
     public var commandPreview: String {
+        if mode != .pause && loadout.session == .shell { return "your login shell (no Claude)" }
         let action: Action = mode == .pause ? .restart : .start
         return (["claude"] + flags(for: action)).joined(separator: " ")
     }
@@ -197,6 +210,7 @@ public struct LoadoutMenu: Equatable, Sendable {
             case .new: return "NEW"
             case .continueLast: return "CONTINUE LAST"
             case .pick: return "PICK FROM LIST"
+            case .shell: return "PLAIN SHELL"
             }
         case .action: return nil
         }
@@ -234,6 +248,7 @@ public struct LoadoutMenu: Equatable, Sendable {
             case .new: return "Start a fresh conversation"
             case .continueLast: return "Pick up the latest conversation here"
             case .pick: return "Choose from past conversations"
+            case .shell: return "No Claude: for tmux, vim, ssh and the like"
             }
         case .action(.start): return "Run Claude Code with this loadout"
         case .action(.back): return "Back to the folder list"

@@ -68,13 +68,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     // MARK: Windows
 
-    func openSession(folder: URL, loadout: Loadout) {
+    /// Opens a session in its own window, or as a tab of `host` when one is given.
+    func openSession(folder: URL, loadout: Loadout, tabOf host: NSWindow? = nil) {
         RecentFolders.add(folder)
         chooserState.menu = nil
         let controller = SessionWindowController(folder: folder, loadout: loadout, store: store)
         controller.onClose = { [weak self] closed in self?.sessions.removeAll { $0 === closed } }
         sessions.append(controller)
-        controller.showWindow(nil)
+        if let host, let window = controller.window {
+            host.addTabbedWindow(window, ordered: .above)
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            controller.showWindow(nil)
+        }
         chooser?.close()
         chooser = nil
     }
@@ -131,6 +137,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
+    /// The session window a new tab should join: the key window, else the most recent session.
+    private var frontSessionWindow: NSWindow? {
+        for window in [NSApp.keyWindow, NSApp.mainWindow] {
+            if let window, window.windowController is SessionWindowController { return window }
+        }
+        return sessions.last?.window
+    }
+
+    /// ⌘T: another session in the front window's folder, as a tab, with the same loadout.
+    @objc func newTab(_ sender: Any?) {
+        guard let host = frontSessionWindow, let current = host.windowController as? SessionWindowController else {
+            showChooser()
+            return
+        }
+        openSession(folder: current.model.folder, loadout: current.loadoutForNewTab, tabOf: host)
+    }
+
+    /// ⌘⇧T: a plain shell in the front window's folder, as a tab.
+    @objc func newShellTab(_ sender: Any?) {
+        guard let host = frontSessionWindow, let current = host.windowController as? SessionWindowController else {
+            showChooser()
+            return
+        }
+        var loadout = current.loadoutForNewTab
+        loadout.session = .shell
+        openSession(folder: current.model.folder, loadout: loadout, tabOf: host)
+    }
+
     @objc func toggleIntro(_ sender: Any?) { Prefs.playIntro.toggle() }
     @objc func toggleSmoothText(_ sender: Any?) { Prefs.smoothText.toggle() }
     @objc func toggleGPUText(_ sender: Any?) {
@@ -179,6 +213,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         submenu("File") { menu in
             add(menu, "New Session…", #selector(showChooser(_:)), "n", target: self)
+            add(menu, "New Tab", #selector(newTab(_:)), "t", target: self)
+            add(menu, "New Shell Tab", #selector(newShellTab(_:)), "t", modifiers: [.command, .shift], target: self)
             add(menu, "Close Window", #selector(NSWindow.performClose(_:)), "w")
         }
         submenu("Edit") { menu in
@@ -197,7 +233,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             menu.addItem(.separator())
             add(menu, "Bigger Text", #selector(SessionWindowController.biggerText(_:)), "+")
             add(menu, "Smaller Text", #selector(SessionWindowController.smallerText(_:)), "-")
-            add(menu, "Font…", #selector(SessionWindowController.showFontPanel(_:)), "t")
+            add(menu, "Font…", #selector(SessionWindowController.showFontPanel(_:)))
             add(menu, "Smooth Text", #selector(toggleSmoothText(_:)), target: self)
             add(menu, "GPU Text Rendering", #selector(toggleGPUText(_:)), target: self)
             menu.addItem(.separator())
