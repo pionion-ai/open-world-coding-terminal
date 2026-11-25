@@ -1,0 +1,200 @@
+{
+  "style": "Bold graphic illustration like a 1980s coastal crime-drama movie poster: confident black ink outlines of varying weight, flat cel-shaded colour with hard-edged two-tone shadows, subtle halftone grain in the shadows, strong poster composition. Not photorealistic, not a 3D render, no soft airbrush gradients. Dusk lighting with pink and orange rim light. Use only this palette: night indigo #140B2E, hot pink #FF3EA5, teal #19E3D1, sunset orange #FF8A3C, violet #9B6BFF, sun yellow #FFD23F, warm cream #FFF1E0. No text, no letters, no numbers, no logos, no watermarks, no real people, no recognisable brands or vehicles.",
+  "mascot": "The mascot is an original cartoon flamingo: bright pink body with a darker pink wing, long S-curved neck, cream beak with a black tip, black wayfarer sunglasses with a small teal glint, long coral-orange legs. Cool, confident, slightly smug. Same proportions and colours in every drawing.",
+  "assets": [
+    {
+      "name": "style-key",
+      "dir": "style",
+      "aspect": "16:9",
+      "resolution": "2K",
+      "pro": true,
+      "refs": [
+        "style/style-key-boulevard.png",
+        "reference/ref-7.jpg",
+        "reference/ref-9.jpg"
+      ],
+      "prompt": "Redraw the real place shown in the second attached image, a photograph of the Tel Aviv beachfront promenade, as an illustration in exactly the art style of the first attached image (ink outlines, flat cel shading, palette). Keep the photograph's viewpoint and composition, and keep the real buildings faithfully, with their true shapes, proportions and order from left to right: the long low hotel whose whole facade is a grid of vertical rainbow-coloured panels; the tall plain white tower rising behind it; the slim cylindrical tower with a round crown; the white hotel with rows of arched windows and a stepped top; the dark wedge-shaped tower with a terraced, stepped profile; the further towers; and the old city of Jaffa low on its hill at the far end of the bay. Take the promenade details from the third attached photograph: its real paving of large two-tone circular swirls, the white lamp posts topped with white globe lights, the low concrete wall between promenade and sand, the wooden shade pavilions on the beach and the small square lifeguard hut. Change the time to sunset: a huge sun with horizontal stripe cut-outs setting into the Mediterranean on the right, pink and orange sky, long violet shadows, windows and a few thin neon accents starting to glow. Replace the crowd with a few tiny silhouetted figures, including two playing beach paddle-ball. Remove every car, sign and piece of lettering, including the names on the hotels. Add a beach-cruiser bicycle and an electric scooter in the foreground as dark silhouettes."
+    },
+    {
+      "name": "mascot-sheet",
+      "dir": "style",
+      "aspect": "16:9",
+      "resolution": "2K",
+      "pro": true,
+      "refs": [
+        "style/style-key.png"
+      ],
+      "mascot": true,
+      "prompt": "Character model sheet on a flat night-indigo background, ten separate full-body poses of the same flamingo in two tidy rows, evenly spaced, none overlapping: 1 standing on one leg, relaxed; 2 dozing with head tucked; 3 thinking, wing to beak; 4 reading an open book; 5 pecking at a small laptop; 6 sprinting with motion lines; 7 surfing on an orange surfboard over a teal wave; 8 walking ahead of two tiny flamingo chicks; 9 jumping with wings up, celebrating; 10 tumbling off a surfboard with a splash."
+    },
+    {
+      "name": "ui-concept",
+      "dir": "style",
+      "aspect": "16:9",
+      "resolution": "2K",
+      "pro": true,
+      "refs": [
+        "style/style-key.png",
+        "style/mascot-sheet.png"
+      ],
+      "mascot": true,
+      "prompt": "Design concept for a desktop app window in this art style. A dark terminal window fills the centre, its background a very dim version of the Tel Aviv promenade scene so pale text would stay readable. A slim illustrated strip across the top. A strip across the bottom holding, left to right: a small round radar dial, the flamingo mascot, two speedometer-style gauges with needles, and four round icon buttons. A panel down the right side with three stacked illustrated cards: a mission checklist card, a crew card with two flamingo chicks, and a small isometric city-block map with glowing buildings. At the bottom right a chunky retro mobile phone with a glowing screen showing a flamingo chick. Use plain horizontal bars in place of any text."
+    },
+    {
+      "name": "backdrop-terminal",
+      "dir": "assets",
+      "aspect": "16:9",
+      "resolution": "2K",
+      "pro": true,
+      "refs": [
+        "style/style-key.png"
+      ],
+      "prompt": "The Tel Aviv promenade scene of the attached image again, as a quiet background to sit behind text: very dark overall, low contrast, most detail (swirl paving, globe lamps, hotel strip, Jaffa silhouette) pushed to the bottom third and the far left and right edges, the centre and top left almost empty night-indigo sky. Sun low and dim over the sea."
+    },
+    {
+      "name": "intro-card",
+      "dir": "assets",
+      "aspect": "16:9",
+      "resolution": "2K",
+      "pro": true,
+      "refs": [
+        "style/style-key.png",
+        "style/mascot-sheet.png"
+      ],
+      "mascot": true,
+      "prompt": "Splash art, a dramatic low-angle hero shot: the flamingo standing on one leg on the low promenade wall, close to the viewer and filling the left third of the picture, looking out over the Tel Aviv beachfront promenade exactly as drawn in the first attached image: swirl-patterned paving, white globe lamp posts, the low wall above the sand, the long rainbow-panelled hotel and the hotel towers behind, Jaffa across the bay and the huge striped sun over the sea. Confident pose, rim-lit pink and orange by the sunset. Keep the right half less busy."
+    },
+    {
+      "name": "splash-locals",
+      "dir": "assets",
+      "aspect": "16:9",
+      "resolution": "2K",
+      "pro": true,
+      "allowText": true,
+      "refs": [
+        "style/style-key.png",
+        "style/mascot-sheet.png"
+      ],
+      "prompt": "Splash art, a funny romantic scene composed like a classic marriage-proposal photograph: a wide shot seen exactly side-on, in profile, at eye level, with every character drawn full-length from head to feet and a clear strip of promenade paving visible below all of their feet. Setting: the Tel Aviv beachfront promenade of the first attached image, with its swirl-patterned paving in the foreground, white globe lamp posts, the rainbow-panelled hotel and hotel towers behind on the left, the beach, Jaffa across the bay and the huge striped sun over the sea on the right. RIGHT of centre: a beautiful, elegant female flamingo standing tall in profile facing left, with long eyelashes, a wide-brimmed sun hat, a light scarf and a straw beach bag, looking down with an amused, unimpressed half-smile. CENTRE, facing her in profile: a male flamingo kneeling on ONE KNEE, the proposal pose seen from the side so it is unmistakable: his rear leg is folded with the knee and shin resting on the paving, his front leg is bent at a right angle with the foot planted flat on the paving, his body is upright, one wing is on his chest and the other wing is stretched up toward her. He wears a thick gold chain and has slicked-back head feathers, and gazes up at her adoringly. LEFT, behind him in a row, slightly smaller: two friends, male flamingos in the very same one-knee pose facing right, one in a bucket hat, one with a small waist bag across his chest, both grinning hopefully. A large comic speech bubble above the kneeling flamingo in the centre contains exactly these words in bold capital comic lettering: WHERE ARE YOU FROM? It is the only text in the picture. All flamingos share the design of the second attached image (pink body, cream beak with black tip, coral legs) but are different individuals."
+    },
+    {
+      "name": "splash-athlete",
+      "dir": "assets",
+      "aspect": "16:9",
+      "resolution": "2K",
+      "pro": true,
+      "refs": [
+        "style/style-key.png",
+        "style/mascot-sheet.png"
+      ],
+      "prompt": "Splash art, a dynamic action shot: one very athletic flamingo sprinting along the wet sand at the water's edge of the Tel Aviv beach, seen from a low side angle, mid-stride with both feet off the ground. Lean muscular build with defined shoulders and strong legs, a teal sweatband on its head, wristbands, bright running shoes, wireless earbuds, a determined grin, sweat drops and speed lines flying behind, sand and spray kicking up. Behind it the beach and promenade of the first attached image: swirl-patterned paving, white globe lamp posts, the low wall above the sand, the long rainbow-panelled hotel and the hotel towers behind, Jaffa across the bay and the huge striped sun over the sea, plus wooden shade pavilions and the small lifeguard hut. The flamingo is large, in the right half of the picture, running right to left. Same flamingo design as the second attached image (pink body, cream beak with black tip, coral legs), without sunglasses."
+    },
+    {
+      "name": "splash-crew",
+      "dir": "assets",
+      "aspect": "16:9",
+      "resolution": "2K",
+      "pro": true,
+      "refs": [
+        "style/style-key.png",
+        "style/mascot-sheet.png"
+      ],
+      "mascot": true,
+      "prompt": "Splash art, an action shot full of speed: the flamingo riding an electric scooter fast along the Tel Aviv beachfront promenade exactly as drawn in the first attached image: swirl-patterned paving, white globe lamp posts, the low wall above the sand, the long rainbow-panelled hotel and the hotel towers behind, Jaffa across the bay and the huge striped sun over the sea, leaning into a turn, with two tiny flamingo chicks riding behind it, one wearing a little helmet and holding a laptop, one holding a wrench. Motion lines, the scooter and birds large in the right half of the picture, moving right to left."
+    },
+    {
+      "name": "game-over",
+      "dir": "assets",
+      "aspect": "16:9",
+      "resolution": "2K",
+      "pro": true,
+      "refs": [
+        "style/style-key.png",
+        "style/mascot-sheet.png"
+      ],
+      "mascot": true,
+      "prompt": "End-of-night scene on the Tel Aviv promenade of the first attached image: the flamingo walking away along the empty swirl-patterned paving toward Jaffa and the last sliver of sun, long shadow, globe lamps lit, hotel windows going dark, calm and satisfied mood. Empty dark area in the centre for a statistics panel."
+    },
+    {
+      "name": "wipeout",
+      "dir": "assets",
+      "aspect": "3:2",
+      "resolution": "2K",
+      "pro": true,
+      "refs": [
+        "style/mascot-sheet.png"
+      ],
+      "mascot": true,
+      "prompt": "The flamingo mid-air upside down, sunglasses flying off, tumbling off an orange surfboard into a big teal Mediterranean wave with white spray, the Tel Aviv hotel skyline tiny in the background, dramatic diagonal composition, red and violet stormy dusk sky."
+    },
+    {
+      "name": "phone-frame",
+      "dir": "assets",
+      "aspect": "4:3",
+      "resolution": "1K",
+      "pro": false,
+      "refs": [
+        "style/style-key.png"
+      ],
+      "prompt": "A single chunky retro mobile phone lying flat, seen straight on, landscape, with a large empty dark screen filling most of it, teal and pink neon edge glow, on a flat night-indigo background. Nothing on the screen."
+    },
+    {
+      "name": "crew-chicks",
+      "dir": "assets",
+      "aspect": "16:9",
+      "resolution": "1K",
+      "pro": false,
+      "refs": [
+        "style/mascot-sheet.png"
+      ],
+      "mascot": true,
+      "prompt": "Sprite sheet on a flat night-indigo background: six tiny flamingo chicks, each a distinct helper character, evenly spaced in one row: one with a magnifying glass, one with a rolled-up blueprint, one with a wrench, one with binoculars, one with a clipboard, one with headphones."
+    },
+    {
+      "name": "map-blocks",
+      "dir": "assets",
+      "aspect": "16:9",
+      "resolution": "2K",
+      "pro": true,
+      "refs": [
+        "style/style-key.png"
+      ],
+      "prompt": "Sprite sheet on a flat night-indigo background: eight separate small isometric Tel Aviv beachfront buildings in two rows, evenly spaced, none touching: a small square lifeguard hut, a wooden shade pavilion, a beach kiosk cafe, a long low hotel with a rainbow-panelled facade, a slim cylindrical tower with a round crown, a white hotel with arched windows and a stepped top, a wedge-shaped terraced tower, an old Jaffa stone house with a clock tower. Lit windows in sun yellow."
+    },
+    {
+      "name": "radio-dial",
+      "dir": "assets",
+      "aspect": "1:1",
+      "resolution": "1K",
+      "pro": false,
+      "refs": [
+        "style/style-key.png"
+      ],
+      "prompt": "A round vintage car-radio dial seen straight on, chrome ring with teal and pink neon reflections, empty dark centre, tick marks around the rim but no numbers, on a flat night-indigo background."
+    },
+    {
+      "name": "loadout-crew",
+      "dir": "assets",
+      "aspect": "16:9",
+      "resolution": "2K",
+      "pro": true,
+      "refs": [
+        "style/style-key.png",
+        "style/mascot-sheet.png"
+      ],
+      "prompt": "Four separate bust portraits in a row on a flat night-indigo background, each an original coastal-animal character with a distinct personality, evenly spaced: a sharp-suited heron mastermind, a muscular pelican in a bomber jacket, a quick sandpiper in a tracksuit, a tiny hummingbird courier with goggles. Poster-style lighting."
+    },
+    {
+      "name": "app-icon",
+      "dir": "assets",
+      "aspect": "1:1",
+      "resolution": "1K",
+      "pro": true,
+      "refs": [
+        "style/mascot-sheet.png"
+      ],
+      "mascot": true,
+      "prompt": "App icon: the flamingo's head and neck in profile in front of the striped setting sun, inside a rounded square with a night-indigo to violet background, bold and readable at small size."
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+import AppKit
+
+let arguments = CommandLine.arguments
+if let flag = arguments.firstIndex(of: "--snapshot"), arguments.count > flag + 1 {
+    _ = NSApplication.shared
+    MainActor.assumeIsolated {
+        Snapshot.run(into: URL(fileURLWithPath: arguments[flag + 1], isDirectory: true))
+    }
+    exit(0)
+}
+
+if let flag = arguments.firstIndex(of: "--icon"), arguments.count > flag + 1 {
+    _ = NSApplication.shared
+    MainActor.assumeIsolated { Snapshot.icon(to: URL(fileURLWithPath: arguments[flag + 1])) }
+    exit(0)
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.regular)
+app.run()

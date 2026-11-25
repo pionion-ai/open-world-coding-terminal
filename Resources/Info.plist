@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>Sundown</string>
+    <key>CFBundleDisplayName</key><string>Sundown</string>
+    <key>CFBundleIdentifier</key><string>local.sundown.terminal</string>
+    <key>CFBundleExecutable</key><string>Sundown</string>
+    <key>CFBundleIconFile</key><string>Sundown</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>1.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSDesktopFolderUsageDescription</key><string>Commands you and Claude Code run in Sundown's terminal may read and change files in your Desktop folder.</string>
+    <key>NSDocumentsFolderUsageDescription</key><string>Commands you and Claude Code run in Sundown's terminal may read and change files in your Documents folder.</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>Commands you and Claude Code run in Sundown's terminal may read and change files in your Downloads folder.</string>
+    <key>NSHumanReadableCopyright</key><string>Sundown</string>
+    <key>NSAppleEventsUsageDescription</key><string>Sundown's radio controls playback in Spotify or Apple Music.</string>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key><string>Folder</string>
+            <key>CFBundleTypeRole</key><string>Viewer</string>
+            <key>LSHandlerRank</key><string>Alternate</string>
+            <key>LSItemContentTypes</key><array><string>public.folder</string></array>
+        </dict>
+    </array>
+</dict>
+</plist>

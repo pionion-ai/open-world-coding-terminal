@@ -1,0 +1,318 @@
+import SwiftUI
+import SundownCore
+
+/// Five markers, one lit per 20% of Claude's context in use. The fifth pulses.
+struct HeatView: View {
+    var heat: Int
+    @State private var pulse = false
+
+    private static let colors: [Color] = [Theme.yellow, Theme.orange, Theme.orange, Theme.pink, Theme.red]
+
+    var body: some View {
+        HStack(spacing: 7) {
+            ForEach(0..<SessionState.heatMarkers, id: \.self) { index in
+                let lit = index < heat
+                Rectangle()
+                    .fill(lit ? Self.colors[index] : Color.clear)
+                    .overlay(Rectangle().strokeBorder(Theme.text.opacity(lit ? 0.9 : 0.35), lineWidth: lit ? 1 : 1.5))
+                    .frame(width: 10, height: 10)
+                    .rotationEffect(.degrees(45))
+                    .glow(lit ? Self.colors[index] : .clear, radius: 3)
+                    .opacity(lit && index == 4 && pulse ? 0.35 : 1)
+            }
+        }
+        .onAppear { withAnimation(.easeInOut(duration: 0.6).repeatForever()) { pulse = true } }
+        .help("Heat: Claude's context window in use, one marker per 20%")
+    }
+}
+
+/// The strip across the top: wordmark, folder, heat, cost and model.
+struct TitleBand: View {
+    @ObservedObject var model: SessionModel
+    @State private var pulse = false
+
+    static let height: CGFloat = 38
+
+    var body: some View {
+        let state = model.state
+        ZStack {
+            LinearGradient(colors: [Color(nsColor: NSColor(hex: 0x3A1160)), Color(nsColor: NSColor(hex: 0x7A1F7A)),
+                                    Color(nsColor: NSColor(hex: 0xB03A5B))],
+                           startPoint: .leading, endPoint: .trailing)
+            Theme.pink.opacity(state.phase == .waitingOnUser && model.hudVisible ? (pulse ? 0.75 : 0.15) : 0)
+            if model.hudVisible {
+                HStack(spacing: 14) {
+                    Wordmark(size: 15)
+                    Text(model.folder.tildePath)
+                        .font(Theme.mono(11.5, weight: .medium)).foregroundStyle(Theme.text.opacity(0.85))
+                        .lineLimit(1).truncationMode(.head)
+                    Spacer(minLength: 8)
+                    HeatView(heat: state.heat)
+                    if let cost = state.costUSD {
+                        Text(formatCost(cost))
+                            .font(Theme.mono(13, weight: .heavy)).foregroundStyle(Theme.yellow)
+                            .contentTransition(.numericText()).animation(.easeOut(duration: 0.4), value: cost)
+                            .glow(Theme.orange, radius: 3)
+                            .help("Estimated cost of this session")
+                    }
+                    if let name = state.model, !model.compact {
+                        Text(name.uppercased())
+                            .font(Theme.mono(10.5, weight: .bold)).tracking(1.5).foregroundStyle(Theme.teal)
+                            .lineLimit(1).fixedSize()
+                    }
+                }
+                .padding(.leading, 82).padding(.trailing, 14)
+            }
+            VStack { Spacer(); Rectangle().fill(Theme.pink.opacity(0.9)).frame(height: 1.5).glow(Theme.pink, radius: 3) }
+        }
+        .frame(height: Self.height)
+        .ignoresSafeArea()
+        .onAppear { withAnimation(.easeInOut(duration: 0.55).repeatForever()) { pulse = true } }
+    }
+}
+
+/// A dial that sweeps while Claude works and shows a fading blip per tool call.
+struct RadarView: View {
+    var blips: [Blip]
+    var working: Bool
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !working && blips.isEmpty)) { timeline in
+            Canvas { context, size in
+                let now = timeline.date
+                let radius = min(size.width, size.height) / 2 - 1
+                let centre = CGPoint(x: size.width / 2, y: size.height / 2)
+                let dial = CGRect(x: centre.x - radius, y: centre.y - radius, width: radius * 2, height: radius * 2)
+                context.fill(Path(ellipseIn: dial), with: .color(Theme.background.opacity(0.85)))
+                context.stroke(Path(ellipseIn: dial.insetBy(dx: radius * 0.45, dy: radius * 0.45)),
+                               with: .color(Theme.teal.opacity(0.25)), lineWidth: 1)
+
+                if working {
+                    let angle = now.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.4) / 2.4 * 2 * .pi
+                    var sweep = context
+                    sweep.clip(to: Path(ellipseIn: dial))
+                    let wedge = Path { p in
+                        p.move(to: centre)
+                        p.addArc(center: centre, radius: radius, startAngle: .radians(angle - 0.9), endAngle: .radians(angle), clockwise: false)
+                        p.closeSubpath()
+                    }
+                    sweep.fill(wedge, with: .conicGradient(
+                        Gradient(colors: [Theme.teal.opacity(0), Theme.teal.opacity(0.55)]),
+                        center: centre, angle: .radians(angle - 0.9)))
+                    sweep.stroke(Path { p in
+                        p.move(to: centre)
+                        p.addLine(to: CGPoint(x: centre.x + cos(angle) * radius, y: centre.y + sin(angle) * radius))
+                    }, with: .color(Theme.teal), lineWidth: 1.2)
+                }
+
+                for blip in blips {
+                    let age = now.timeIntervalSince(blip.at) / SessionState.blipLifetime
+                    guard age < 1 else { continue }
+                    let point = CGPoint(x: centre.x + cos(blip.angle) * radius * blip.radius,
+                                        y: centre.y + sin(blip.angle) * radius * blip.radius)
+                    let dot = CGRect(x: point.x - 2.2, y: point.y - 2.2, width: 4.4, height: 4.4)
+                    context.fill(Path(ellipseIn: dot), with: .color(Theme.color(for: blip.kind).opacity(1 - max(0, age) * 0.85)))
+                }
+                context.stroke(Path(ellipseIn: dial), with: .color(Theme.teal.opacity(working ? 0.95 : 0.5)), lineWidth: 1.5)
+            }
+        }
+        .help("Radar: sweeps while Claude works. Blips are tool calls: teal read, pink edit, orange shell, cream web, violet helper agent")
+    }
+}
+
+/// The strip across the bottom: radar and what Claude is doing now.
+struct JobBand: View {
+    @ObservedObject var model: SessionModel
+    var runAgain: () -> Void
+    var close: () -> Void
+    var cancelQueued: () -> Void = {}
+    var openWheel: () -> Void = {}
+    var openLoadout: () -> Void = {}
+    var openRadio: () -> Void = {}
+    var toggleIntel: () -> Void = {}
+
+    static let height: CGFloat = 44
+
+    private var accent: Color {
+        switch model.state.phase {
+        case .noSignal: return Theme.dim
+        case .idle: return Theme.teal
+        case .working: return Theme.orange
+        case .waitingOnUser: return Theme.pink
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            Color(nsColor: NSColor(hex: 0x1D0F3D))
+            VStack { Rectangle().fill(Theme.teal.opacity(0.7)).frame(height: 1); Spacer() }
+            HStack(spacing: 12) {
+                if model.ended != nil {
+                    Text("SESSION ENDED").font(Theme.display(15)).tracking(2).foregroundStyle(Theme.orange)
+                    Spacer()
+                    BandButton(title: "RUN AGAIN", color: Theme.teal, action: runAgain)
+                    BandButton(title: "CLOSE", color: Theme.pink, action: close)
+                } else {
+                    if !model.compact {
+                        RadarView(blips: model.state.blips, working: model.state.phase == .working)
+                            .frame(width: 32, height: 32)
+                    }
+                    MascotView(activity: model.state.activity, celebrating: model.banner != nil, hopUntil: model.hopUntil, stumbleUntil: model.stumbleUntil)
+                        .frame(width: 48, height: 40)
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: openWheel)
+                    Text("NOW ▸").font(Theme.display(14)).foregroundStyle(Theme.pink).glow(Theme.pink, radius: 3).fixedSize()
+                    Text(model.state.job)
+                        .font(Theme.mono(12.5, weight: .bold)).foregroundStyle(accent)
+                        .lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 0)
+                    if let queued = model.queued {
+                        Button(action: cancelQueued) {
+                            HStack(spacing: 5) {
+                                Text("QUEUED ▸").font(Theme.mono(9.5, weight: .bold)).tracking(1).foregroundStyle(Theme.text.opacity(0.65))
+                                Text(queued).font(Theme.mono(11, weight: .heavy)).foregroundStyle(Theme.yellow).lineLimit(1)
+                                Text("✕").font(Theme.mono(10, weight: .heavy)).foregroundStyle(Theme.pink)
+                            }
+                            .padding(.horizontal, 9).padding(.vertical, 4)
+                            .overlay(Capsule().strokeBorder(Theme.yellow.opacity(0.6), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain).fixedSize()
+                        .help("Will be typed when Claude finishes this turn. Click to cancel.")
+                    }
+                    if let limit = model.state.fiveHour { LimitGauge(label: "5H", limit: limit) }
+                    if let limit = model.state.week { LimitGauge(label: "WEEK", limit: limit) }
+                    RadioButton(compact: !model.roomyBand, action: openRadio)
+                    if !model.plainShell {
+                        HUDButton(glyph: "◎", title: "COMMANDS", keys: "⌘K", color: Theme.pink, compact: !model.roomyBand, action: openWheel)
+                    }
+                    HUDButton(glyph: "≡", title: "LOADOUT", keys: "⌘P", color: Theme.teal, compact: !model.roomyBand, action: openLoadout)
+                    HUDButton(glyph: "◧", title: "INTEL", keys: "⌘I", color: Theme.violet, compact: !model.roomyBand, action: toggleIntel)
+                    if model.plainShell {
+                        Text("PLAIN SHELL").font(Theme.mono(10, weight: .bold)).tracking(1.5).foregroundStyle(Theme.dim).fixedSize()
+                    }
+                }
+            }
+            .padding(.horizontal, 14)
+        }
+        .frame(height: Self.height)
+    }
+}
+
+/// A small outlined button in the bottom strip that opens one of the menus.
+struct HUDButton: View {
+    var glyph: String
+    var title: String
+    var keys: String
+    var color: Color
+    var compact: Bool
+    var action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text(glyph).font(.system(size: 13, weight: .heavy))
+                if !compact { Text(title).font(Theme.mono(10, weight: .heavy)).tracking(1) }
+            }
+            .foregroundStyle(hovering ? Theme.background : color)
+            .padding(.horizontal, compact ? 8 : 10).frame(height: 26)
+            .background(Capsule().fill(hovering ? color : Color.clear))
+            .overlay(Capsule().strokeBorder(color.opacity(0.85), lineWidth: 1.2))
+            .glow(hovering ? color : .clear, radius: 4)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain).fixedSize()
+        .onHover { hovering = $0 }
+        .help("\(title.capitalized) (\(keys))")
+        .animation(.easeOut(duration: 0.12), value: hovering)
+    }
+}
+
+struct BandButton: View {
+    var title: String
+    var color: Color
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(Theme.mono(11, weight: .heavy)).tracking(1.5).foregroundStyle(Theme.background)
+                .padding(.horizontal, 12).padding(.vertical, 5)
+                .background(color).clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The card shown across the terminal when Claude finishes a turn.
+struct BannerView: View {
+    var summary: TurnSummary
+
+    private var details: String {
+        var parts = [formatDuration(summary.seconds),
+                     "\(summary.toolCalls) TOOL CALL\(summary.toolCalls == 1 ? "" : "S")"]
+        if let cost = summary.costUSD { parts.append(formatCost(cost)) }
+        return parts.joined(separator: "   ·   ")
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text("JOB DONE")
+                .font(Theme.display(58)).tracking(6)
+                .foregroundStyle(Theme.text)
+                .shadow(color: Theme.background.opacity(0.9), radius: 0, x: 3, y: 3)
+            Text(details).font(Theme.mono(14, weight: .heavy)).tracking(2).foregroundStyle(Theme.background)
+        }
+        .padding(.horizontal, 90).padding(.vertical, 16)
+        .frame(maxWidth: .infinity)
+        .background(
+            LinearGradient(colors: [Theme.pink, Theme.orange, Theme.yellow], startPoint: .leading, endPoint: .trailing)
+                .overlay(VStack { Rectangle().fill(Theme.text).frame(height: 3); Spacer(); Rectangle().fill(Theme.text).frame(height: 3) })
+        )
+        .glow(Theme.pink, radius: 14)
+        .rotationEffect(.degrees(-4))
+        .scaleEffect(x: 1.15, y: 1)
+    }
+}
+
+/// Everything drawn over the terminal: the banner, and the intro when this window owns it.
+struct OverlayView: View {
+    @ObservedObject var model: SessionModel
+    @ObservedObject var gate = IntroGate.shared
+
+    var body: some View {
+        ZStack {
+            if let stats = model.gameOver, model.menu == nil {
+                GameOverView(stats: stats).transition(.opacity)
+            }
+            if let wipeout = model.wipeout, model.menu == nil {
+                WipeoutView(wipeout: wipeout).transition(.opacity)
+            }
+            if let banner = model.banner, model.hudVisible {
+                BannerView(summary: banner)
+                    .transition(.asymmetric(insertion: .move(edge: .leading).combined(with: .opacity), removal: .opacity))
+            }
+            if let menu = model.menu {
+                LoadoutView(model: menu, overTerminal: true).transition(.opacity)
+            }
+            if let wheel = model.wheel {
+                WheelView(model: wheel).transition(.opacity)
+            }
+            if model.radioOpen {
+                RadioView(close: { model.radioOpen = false }).transition(.opacity)
+            }
+            if gate.owner == ObjectIdentifier(model) {
+                LaunchIntro().transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+        .animation(.spring(duration: 0.35), value: model.banner)
+        .animation(.easeOut(duration: 0.18), value: model.menu == nil)
+        .animation(.easeOut(duration: 0.15), value: model.wheel == nil)
+        .animation(.easeOut(duration: 0.15), value: model.radioOpen)
+        .animation(.easeOut(duration: 0.3), value: model.wipeout)
+        .animation(.easeOut(duration: 0.4), value: model.gameOver)
+        .animation(.easeOut(duration: 0.35), value: gate.owner)
+        .ignoresSafeArea()
+    }
+}

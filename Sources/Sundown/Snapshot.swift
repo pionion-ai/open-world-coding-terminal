@@ -1,0 +1,226 @@
+import AppKit
+import SwiftUI
+import SundownCore
+
+/// Developer aid: `Sundown --snapshot <folder>` renders the HUD pieces to PNG files
+/// with sample data, so the look can be checked without driving a live session.
+@MainActor
+enum Snapshot {
+    static func run(into folder: URL) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let now = Date()
+
+        let working = SessionModel(folder: URL(fileURLWithPath: NSHomeDirectory() + "/Projects/my-app"))
+        for event: SessionEvent in [
+            .sessionStart, .status(StatusSnapshot(model: "Fable 5.2", costUSD: 1.0, contextFraction: 0.63,
+                                                   fiveHour: UsageLimit(fraction: 0.62), week: UsageLimit(fraction: 0.93))), .promptSubmitted,
+            .toolStarted(kind: .read, name: "Read", target: "src/auth/login.ts"),
+            .toolStarted(kind: .shell, name: "Bash", target: "npm test"),
+            .toolStarted(kind: .web, name: "WebFetch", target: "https://example.com"),
+            .toolStarted(kind: .agent, name: "Agent", target: "Find the bug"),
+            .toolStarted(kind: .edit, name: "Edit", target: "src/auth/login.ts"),
+            .status(StatusSnapshot(costUSD: 1.24)),
+        ] { working.state.apply(event, now: now) }
+
+        let waiting = SessionModel(folder: working.folder)
+        waiting.state = working.state
+        waiting.state.apply(.status(StatusSnapshot(contextFraction: 1.0)), now: now)
+        waiting.state.apply(.needsAttention(message: "Claude needs your permission to use Bash"), now: now)
+        waiting.columns = 80
+
+        let silent = SessionModel(folder: working.folder)
+
+        var done = working.state
+        done.apply(.turnFinished, now: now.addingTimeInterval(42))
+
+        var showRadioLine = false
+        func window(_ model: SessionModel, banner: TurnSummary? = nil, width: CGFloat = 1000, height: CGFloat = 560) -> some View {
+            VStack(spacing: 0) {
+                TitleBand(model: model)
+                if RadioModel.shared.lineVisible && showRadioLine { RadioLine(openDial: {}) }
+                ZStack {
+                    DuskScene(sun: 1)
+                    Theme.background.opacity(Theme.terminalBackgroundOpacity)
+                    Text("> fix the login bug\n\n⏺ Reading src/auth/login.ts\n⏺ Editing src/auth/login.ts")
+                        .font(Theme.mono(13, weight: .regular)).foregroundStyle(Theme.text)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(14)
+                    if let banner { BannerView(summary: banner) }
+                }
+                .clipped()
+                .overlay(alignment: .trailing) { if model.intelShown { IntelView(model: model) } }
+                JobBand(model: model, runAgain: {}, close: {})
+            }
+            .frame(width: width, height: height)
+        }
+
+        save(window(working), "window-working", in: folder)
+        save(window(working, banner: done.lastTurn), "window-job-done", in: folder)
+        save(window(waiting, width: 640, height: 400), "window-your-move-narrow", in: folder)
+        save(window(silent), "window-no-signal", in: folder)
+        save(IntroStill().frame(width: 1000, height: 600), "intro", in: folder)
+        save(mascotSheet(), "mascot", in: folder)
+        let busy = SessionModel(folder: working.folder)
+        busy.state = working.state
+        busy.windowWidth = 1300
+        let root = working.folder.path
+        let script: [WorldEvent] = [
+            .mission("Fix the login bug and add a regression test"),
+            .objectiveAdded(id: "1", title: "Reproduce the failing login"), .objectiveAdded(id: "2", title: "Patch token refresh in auth"),
+            .objectiveAdded(id: "3", title: "Add a regression test"), .objectiveAdded(id: "4", title: "Run the full suite"),
+            .objectiveUpdated(id: "1", status: .done, title: nil, removed: false), .objectiveUpdated(id: "2", status: .active, title: nil, removed: false),
+            .agentStarted(id: "t1", type: "Explore", task: "Find token refresh callers"), .agentStarted(id: "t2", type: "Plan", task: "Plan the test"),
+            .agentReported(agentID: nil, type: "Explore", report: "Three callers: session.ts, api.ts and middleware.ts. Only api.ts skips the expiry check."),
+            .fileTouched(path: root + "/src/auth/login.ts", kind: .read), .fileTouched(path: root + "/src/auth/token.ts", kind: .edit),
+            .fileTouched(path: root + "/src/api.ts", kind: .edit), .fileTouched(path: root + "/tests/login.test.ts", kind: .read),
+            .fileTouched(path: root + "/package.json", kind: .read), .fileTouched(path: root + "/docs/auth.md", kind: .read),
+            .fileTouched(path: root + "/src/session.ts", kind: .read), .fileTouched(path: root + "/src/auth/token.ts", kind: .edit),
+            .toolUsed(label: "Edit token.ts"), .turnFinished,
+        ]
+        for event in script { busy.world.apply(event, now: now) }
+        busy.phone = busy.world.lastCall
+        save(ZStack(alignment: .bottomTrailing) {
+            window(busy, width: 1300, height: 760)
+            PhoneView(call: busy.phone!, answered: false, accept: {}, dismiss: {}).padding(.trailing, IntelView.width + 18).padding(.bottom, JobBand.height + 14)
+        }.frame(width: 1300, height: 760), "intel-and-phone", in: folder)
+        var answeredCall = busy.phone!
+        answeredCall.detail = "Three callers of refreshToken():\n\n1. session.ts: checks expiry first. Fine.\n2. middleware.ts: checks expiry first. Fine.\n3. api.ts: calls it on every request and skips the expiry check. This is the bug.\n\nSuggested fix: move the expiry check into refreshToken() itself so no caller can skip it."
+        save(HStack(spacing: 30) {
+            PhoneView(call: busy.phone!, answered: false, accept: {}, dismiss: {})
+            PhoneView(call: answeredCall, answered: true, accept: {}, dismiss: {}, scrolls: false)
+            VStack(spacing: 24) {
+                PhoneView(call: busy.phone!, answered: false, waiting: 2, accept: {}, dismiss: {}).scaleEffect(0.62).frame(width: 120, height: 215)
+                PhoneTab(count: 3, action: {})
+            }
+        }.padding(30).background(Theme.background), "phone", in: folder)
+        save(ZStack { window(working); WipeoutView(wipeout: Wipeout(number: 1, reason: "Rate limit reached (429 Too Many Requests)")).padding(.top, TitleBand.height).padding(.bottom, JobBand.height) }
+            .frame(width: 1000, height: 560), "wipeout", in: folder)
+        let over = SessionModel(folder: working.folder)
+        over.state = working.state
+        over.ended = .exited(0)
+        save(ZStack { window(over, width: 1000, height: 640); GameOverView(stats: GameOverStats(seconds: 2541, turns: 9, toolCalls: 143, filesEdited: 12, helpers: 3, costUSD: 4.87)).padding(.top, TitleBand.height).padding(.bottom, JobBand.height) }
+            .frame(width: 1000, height: 640), "game-over", in: folder)
+
+        let wheelRoot = WheelModel(custom: ["deploy", "sdd-plan"], busy: false) { _, _ in }
+        wheelRoot.wheel.select(1)
+        let wheelRing = WheelModel(custom: [], busy: true) { _, _ in }
+        _ = wheelRing.wheel.activate()
+        wheelRing.wheel.select(1)
+        for (name, wheel) in [("wheel-root", wheelRoot), ("wheel-model-busy", wheelRing)] {
+            let host = SessionModel(folder: working.folder)
+            host.state = working.state
+            host.queued = name == "wheel-model-busy" ? "/compact" : nil
+            save(ZStack { window(host, width: 1000, height: 640); WheelView(model: wheel).padding(.top, TitleBand.height).padding(.bottom, JobBand.height) }
+                .frame(width: 1000, height: 640), name, in: folder)
+        }
+        RadioModel.shared.loadPreview(
+            stations: ["Night Drive", "Coast FM", "Deep Focus", "Synth Tide", "Lo-fi Pier", "Salsa Sur"].map { RadioStation(name: $0, target: $0) },
+            now: NowPlaying(state: .playing, track: "Neon Causeway", artist: "The Tidewaters"))
+        let lineWas = RadioModel.shared.lineVisible
+        RadioModel.shared.lineVisible = true
+        showRadioLine = true
+        save(ZStack { window(working, width: 1000, height: 700); RadioView(close: {}).padding(.top, TitleBand.height + RadioLine.height).padding(.bottom, JobBand.height) }
+            .frame(width: 1000, height: 700), "radio", in: folder)
+        save(window(working, width: 1000, height: 300), "radio-line", in: folder)
+        showRadioLine = false
+        RadioModel.shared.lineVisible = lineWas
+        if let slides = Art.splashSlides {
+            for (name, time) in [("splash-1", 1.4), ("splash-2-wipe", 2.52), ("splash-2", 3.9), ("splash-3", 6.2), ("splash-4", 8.5), ("splash-title", 11.2)] {
+                save(SplashView(slides: slides, fixedTime: time).frame(width: 1240, height: 760), name, in: folder)
+            }
+        }
+        let recents = [working.folder, URL(fileURLWithPath: NSHomeDirectory() + "/Projects/website")]
+        save(ChooserView(recents: recents, state: ChooserState(), pick: { _, _ in }, browse: {}, introID: ObjectIdentifier(silent))
+            .frame(width: 820, height: 500), "chooser", in: folder)
+
+        let picked = ChooserState()
+        let start = LoadoutMenuModel(mode: .start, loadout: Loadout(model: .fable, effort: .high, permissions: .auto, session: .continueLast),
+                                     folder: working.folder) { _, _ in }
+        start.menu.select(.effort)
+        picked.menu = start
+        save(ChooserView(recents: recents, state: picked, pick: { _, _ in }, browse: {}, introID: ObjectIdentifier(silent))
+            .frame(width: 820, height: 500), "loadout-start", in: folder)
+
+        let paused = SessionModel(folder: working.folder)
+        paused.state = working.state
+        paused.menu = LoadoutMenuModel(mode: .pause, loadout: Loadout(model: .opus), folder: working.folder) { _, _ in }
+        save(ZStack { window(paused); LoadoutView(model: paused.menu!, overTerminal: true).padding(.top, TitleBand.height).padding(.bottom, JobBand.height) }
+            .frame(width: 1000, height: 560), "loadout-pause", in: folder)
+    }
+
+    /// The mascot in every pose, enlarged, at two moments in time.
+    static func mascotSheet() -> some View {
+        let poses: [(String, SessionState.Activity, Bool)] = [
+            ("no signal", .noSignal, false), ("idle", .idle, false), ("thinking", .thinking, false),
+            ("read", .tool(.read), false), ("edit", .tool(.edit), false), ("shell", .tool(.shell), false),
+            ("web", .tool(.web), false), ("agent", .tool(.agent), false), ("your move", .waiting, false), ("job done", .idle, true),
+        ]
+        return VStack(spacing: 6) {
+            ForEach([0.12, 0.31], id: \.self) { t in
+                HStack(spacing: 6) {
+                    ForEach(poses, id: \.0) { pose in
+                        VStack(spacing: 2) {
+                            Canvas { context, size in
+                                var scene = context
+                                scene.scaleBy(x: size.width / 48, y: size.height / 40)
+                                Mascot.draw(&scene, activity: pose.1, celebrating: pose.2, t: t)
+                            }
+                            .frame(width: 96, height: 80)
+                            Text(pose.0).font(Theme.mono(9)).foregroundStyle(Theme.dim)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(12).background(Color(nsColor: NSColor(hex: 0x1D0F3D)))
+    }
+
+    /// Renders the app icon as a 1024-pixel PNG.
+    static func icon(to url: URL) {
+        let art = ZStack {
+            DuskScene(sun: 0.85, palms: false)
+            Canvas { context, size in
+                let ink = Color(nsColor: NSColor(hex: 0x0A0518))
+                var c = context
+                DuskScene.palm(&c, base: CGPoint(x: size.width * 0.24, y: size.height * 1.02), height: size.height * 0.74, lean: 0.10, ink: ink)
+            }
+            Text(">_").font(.system(size: 150, weight: .black, design: .monospaced))
+                .foregroundStyle(Theme.text).glow(Theme.pink, radius: 16)
+                .offset(x: 110, y: -150)
+        }
+        .frame(width: 824, height: 824)
+        .clipShape(RoundedRectangle(cornerRadius: 185, style: .continuous))
+        .frame(width: 1024, height: 1024)
+        let renderer = ImageRenderer(content: art)
+        renderer.scale = 1
+        if let tiff = renderer.nsImage?.tiffRepresentation,
+           let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            try? png.write(to: url)
+        }
+    }
+
+    private static func save<V: View>(_ view: V, _ name: String, in folder: URL) {
+        let renderer = ImageRenderer(content: view.environment(\.colorScheme, .dark))
+        renderer.scale = 2
+        guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+              let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else {
+            print("could not render \(name)")
+            return
+        }
+        let url = folder.appendingPathComponent("\(name).png")
+        try? png.write(to: url)
+        print(url.path)
+    }
+}
+
+/// The intro's final frame, without animation.
+private struct IntroStill: View {
+    var body: some View {
+        ZStack {
+            DuskScene(sun: 1)
+            VStack(spacing: 10) {
+                Wordmark(size: 64)
+                Text("A TERMINAL FOR CLAUDE CODE").font(Theme.mono(13, weight: .bold)).tracking(5).foregroundStyle(Theme.text.opacity(0.9))
+            }.offset(y: -70)
+        }
+    }
+}

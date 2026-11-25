@@ -1,0 +1,821 @@
+import AppKit
+import SwiftUI
+import SwiftTerm
+import SundownCore
+import UserNotifications
+import Combine
+
+/// SwiftUI overlay that lets clicks through to the terminal underneath, except while
+/// `takesClicks` says something interactive (the Loadout menu) is showing.
+final class PassthroughHostingView<Content: View>: NSHostingView<Content> {
+    var takesClicks: () -> Bool = { false }
+    override func hitTest(_ point: NSPoint) -> NSView? { takesClicks() ? super.hitTest(point) : nil }
+}
+
+/// One Sundown window: a terminal between two HUD bands, running one Claude Code session.
+final class SessionWindowController: NSWindowController, NSWindowDelegate, LocalProcessTerminalViewDelegate {
+    private static var counter = 0
+    private static var cachedClaude: String??
+    static let bannerDuration: TimeInterval = 3
+
+    let model: SessionModel
+    private var loadout: Loadout
+    private let store: LoadoutStore
+    private var listener: EventListener?
+    private var terminal: LocalProcessTerminalView?
+    private let terminalHost = NSView()
+    private var jobBandHeight: NSLayoutConstraint!
+    /// Nil until the layout is built; the window can report a resize before that.
+    private var intelWidth: NSLayoutConstraint?
+    private var phoneTimer: Timer?
+    private var radioLineHeight: NSLayoutConstraint?
+    private var phoneHost: NSView?
+    private var phoneTrailing: NSLayoutConstraint?
+    private var phoneWidth: NSLayoutConstraint?
+    private var phoneHeight: NSLayoutConstraint?
+    private var phoneWatch: AnyCancellable?
+    private var radioLineWatch: AnyCancellable?
+    private var wipeoutTimer: Timer?
+    private var jobBand: NSView!
+    private var pruneTimer: Timer?
+    private var bannerTimer: Timer?
+    private let socketPath: String
+    var onClose: ((SessionWindowController) -> Void)?
+
+    init(folder: URL, loadout: Loadout, store: LoadoutStore) {
+        self.model = SessionModel(folder: folder)
+        self.loadout = loadout
+        self.store = store
+        Self.counter += 1
+        self.socketPath = "/tmp/\(Self.socketPrefix)\(getpid())-\(Self.counter).sock"
+
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1240, height: 760),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.title = folder.lastPathComponent
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = NSColor(hex: Theme.backgroundHex)
+        window.minSize = NSSize(width: 520, height: 320)
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.tabbingMode = .disallowed
+        super.init(window: window)
+        window.delegate = self
+        window.center()
+        window.setFrameAutosaveName("SundownSession")
+        if Self.counter > 1, let frame = NSApp.keyWindow?.frame {
+            window.setFrameOrigin(NSPoint(x: frame.minX + 28, y: frame.minY - 28))
+        }
+
+        model.windowWidth = window.frame.width
+        buildLayout(in: window)
+        IntroGate.shared.claim(for: model)
+        startListening()
+        store.save(loadout, for: folder)
+        startSession(flags: loadout.flags())
+
+        pruneTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self, !self.model.state.blips.isEmpty else { return }
+            self.model.state.prune(now: Date())
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    private static var socketPrefix: String { "sundown-\(getuid())-" }
+
+    /// Removes socket files left in /tmp by Sundown processes that are no longer running.
+    static func removeStaleSockets() {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: "/tmp")) ?? []
+        for name in names where name.hasPrefix(socketPrefix) && name.hasSuffix(".sock") {
+            let parts = name.dropFirst(socketPrefix.count).split(separator: "-")
+            guard let pid = parts.first.flatMap({ pid_t($0) }), pid != getpid() else { continue }
+            // Signal 0 only asks whether the process exists.
+            if kill(pid, 0) != 0 && errno == ESRCH { unlink("/tmp/" + name) }
+        }
+    }
+
+    // MARK: Layout
+
+    private func buildLayout(in window: NSWindow) {
+        let root = NSView()
+        root.wantsLayer = true
+        window.contentView = root
+
+        let backdrop = NSHostingView(rootView: DuskScene(sun: 1).ignoresSafeArea())
+        let title = NSHostingView(rootView: TitleBand(model: model))
+        let job = NSHostingView(rootView: JobBand(model: model,
+                                                 runAgain: { [weak self] in self?.openMenu(.ended) },
+                                                 close: { [weak self] in self?.window?.performClose(nil) },
+                                                 cancelQueued: { [weak self] in self?.cancelQueued() },
+                                                 openWheel: { [weak self] in self?.toggleWheel(nil) },
+                                                 openLoadout: { [weak self] in self?.toggleLoadout(nil) },
+                                                 openRadio: { [weak self] in self?.toggleRadio(nil) },
+                                                 toggleIntel: { [weak self] in self?.toggleIntel(nil) }))
+        let intel = NSHostingView(rootView: IntelView(model: model))
+        let radioLine = NSHostingView(rootView: RadioLine(openDial: { [weak self] in self?.toggleRadio(nil) }))
+        let overlay = PassthroughHostingView(rootView: OverlayView(model: model))
+        overlay.takesClicks = { [weak self] in self?.model.menu != nil || self?.model.wheel != nil || self?.model.radioOpen == true }
+        jobBand = job
+        terminalHost.wantsLayer = true
+        terminalHost.layer?.backgroundColor = NSColor(hex: Theme.backgroundHex, alpha: Theme.terminalBackgroundOpacity).cgColor
+
+        // The phone gets its own view above the overlay so its buttons can be clicked
+        // while everything around it still lets clicks through to the terminal.
+        let phone = NSHostingView(rootView: PhoneContainer(model: model,
+                                                           accept: { [weak self] in self?.answerPhone() },
+                                                           dismiss: { [weak self] in self?.nextCall() },
+                                                           minimize: { [weak self] in self?.minimizePhone() },
+                                                           restore: { [weak self] in self?.restorePhone() }))
+        phone.isHidden = true
+        phoneHost = phone
+        for view in [backdrop, terminalHost, intel, radioLine, title, job, overlay, phone] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            root.addSubview(view)
+        }
+        backdrop.safeAreaRegions = []
+        title.safeAreaRegions = []
+        job.safeAreaRegions = []
+        overlay.safeAreaRegions = []
+        backdrop.sizingOptions = []
+        title.sizingOptions = []
+        job.sizingOptions = []
+        overlay.sizingOptions = []
+        intel.safeAreaRegions = []
+        intel.sizingOptions = []
+        intel.clipsToBounds = true
+        phone.safeAreaRegions = []
+        phone.sizingOptions = []
+        radioLine.safeAreaRegions = []
+        radioLine.sizingOptions = []
+        radioLine.clipsToBounds = true
+        let lineHeight = radioLine.heightAnchor.constraint(equalToConstant: 0)
+        radioLineHeight = lineHeight
+        // The now-playing line is shared by every window, so follow the radio's own switch.
+        radioLineWatch = RadioModel.shared.$lineVisible.sink { [weak self] visible in
+            guard let self else { return }
+            if visible { RadioModel.shared.start() }
+            self.layoutRadioLine(visible: visible)
+        }
+
+        jobBandHeight = job.heightAnchor.constraint(equalToConstant: JobBand.height)
+        let phoneTrailing = phone.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -(model.intelShown ? IntelView.width : 0))
+        self.phoneTrailing = phoneTrailing
+        // Hidden whenever there is no phone to show, so the area stays click-through.
+        phoneWatch = model.objectWillChange.sink { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.phoneHost?.isHidden = !self.model.phoneShown
+                // The clickable area is only as big as what is showing, so the terminal
+                // around a hidden phone's tab stays clickable.
+                let size = self.model.phoneMinimized ? PhoneContainer.tabSize : PhoneContainer.phoneSize
+                if self.phoneWidth?.constant != size.width { self.phoneWidth?.constant = size.width }
+                if self.phoneHeight?.constant != size.height { self.phoneHeight?.constant = size.height }
+            }
+        }
+        let phoneWidth = phone.widthAnchor.constraint(equalToConstant: PhoneContainer.phoneSize.width)
+        let phoneHeight = phone.heightAnchor.constraint(equalToConstant: PhoneContainer.phoneSize.height)
+        self.phoneWidth = phoneWidth
+        self.phoneHeight = phoneHeight
+        let intelWidth = intel.widthAnchor.constraint(equalToConstant: model.intelShown ? IntelView.width : 0)
+        self.intelWidth = intelWidth
+        NSLayoutConstraint.activate([
+            backdrop.topAnchor.constraint(equalTo: root.topAnchor),
+            backdrop.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            backdrop.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            backdrop.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+
+            title.topAnchor.constraint(equalTo: root.topAnchor),
+            title.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            title.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            title.heightAnchor.constraint(equalToConstant: TitleBand.height),
+
+            job.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            job.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            job.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            jobBandHeight,
+
+            radioLine.topAnchor.constraint(equalTo: title.bottomAnchor),
+            radioLine.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            radioLine.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            lineHeight,
+
+            terminalHost.topAnchor.constraint(equalTo: radioLine.bottomAnchor),
+            terminalHost.bottomAnchor.constraint(equalTo: job.topAnchor),
+            terminalHost.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            terminalHost.trailingAnchor.constraint(equalTo: intel.leadingAnchor),
+
+            intel.topAnchor.constraint(equalTo: radioLine.bottomAnchor),
+            intel.bottomAnchor.constraint(equalTo: job.topAnchor),
+            intel.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            intelWidth,
+
+            phoneTrailing,
+            phone.bottomAnchor.constraint(equalTo: job.topAnchor),
+            phoneWidth,
+            phoneHeight,
+
+            overlay.topAnchor.constraint(equalTo: root.topAnchor),
+            overlay.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            overlay.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            overlay.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+        ])
+    }
+
+    private func installTerminal() -> LocalProcessTerminalView {
+        if model.ended == nil { terminal?.terminate() }
+        terminal?.removeFromSuperview()
+        let view = LocalProcessTerminalView(frame: terminalHost.bounds)
+        // Called on the I/O thread for each batch of output; the fade itself runs on the main thread.
+        view.setProcessOutputHandler { [weak self] in
+            DispatchQueue.main.async { self?.softenOutput() }
+        }
+        view.font = Prefs.font
+        view.installColors(Theme.ansi)
+        view.nativeForegroundColor = NSColor(hex: Theme.textHex)
+        // The host view behind supplies the tinted background, so the tint also covers the margins.
+        view.nativeBackgroundColor = NSColor(hex: Theme.backgroundHex, alpha: 0)
+        view.caretColor = NSColor(hex: Theme.pinkHex)
+        view.selectedTextBackgroundColor = NSColor(hex: Theme.violetHex, alpha: 0.5)
+        view.processDelegate = self
+        view.translatesAutoresizingMaskIntoConstraints = false
+        terminalHost.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.topAnchor.constraint(equalTo: terminalHost.topAnchor, constant: 6),
+            view.bottomAnchor.constraint(equalTo: terminalHost.bottomAnchor, constant: -4),
+            view.leadingAnchor.constraint(equalTo: terminalHost.leadingAnchor, constant: 10),
+            view.trailingAnchor.constraint(equalTo: terminalHost.trailingAnchor, constant: -4),
+        ])
+        terminal = view
+        applyTextRendering()
+        window?.makeFirstResponder(view)
+        return view
+    }
+
+    // MARK: Text rendering
+
+    private var lastSoften: CFTimeInterval = 0
+
+    /// Cross-fades the terminal as new output lands, so text and scrolling ease in rather
+    /// than snapping a whole cell or line at a time.
+    private func softenOutput() {
+        guard Prefs.smoothText, let layer = terminalHost.layer else { return }
+        let now = CACurrentMediaTime()
+        // One fade covers everything drawn while it runs; stacking them would smear.
+        guard now - lastSoften > 0.11 else { return }
+        lastSoften = now
+        let fade = CATransition()
+        fade.type = .fade
+        fade.duration = 0.14
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(fade, forKey: "soften")
+    }
+
+    /// Applies the GPU text preference. Falls back to the standard renderer if the GPU one is unavailable.
+    func applyTextRendering() {
+        guard let terminal else { return }
+        do {
+            try terminal.setUseMetal(Prefs.gpuText)
+            if Prefs.gpuText { terminal.metalTextBlending = .linearCorrected }
+        } catch {
+            NSLog("Sundown: GPU text rendering unavailable: \(error)")
+            Prefs.gpuText = false
+        }
+    }
+
+    // MARK: Session
+
+    private func startListening() {
+        let listener = EventListener(socketPath: socketPath) { [weak self] line in
+            guard let self else { return }
+            self.handleWorld(WorldParser.parse(line: line))
+            if let event = EventParser.parse(line: line) { self.handle(event) }
+        }
+        do {
+            try listener.start()
+            self.listener = listener
+        } catch {
+            NSLog("Sundown: HUD listener failed to start: \(error)")
+        }
+    }
+
+    private func startSession(flags: [String]) {
+        cancelQueued()
+        model.world = World(projectRoot: model.folder.standardizedFileURL.path)
+        clearPhone()
+        model.wipeout = nil
+        model.gameOver = nil
+        model.wheel = nil
+        let view = installTerminal()
+        model.ended = nil
+        model.state = SessionState()
+        model.banner = nil
+
+        let launch: (String?) -> Void = { [weak self, weak view] claude in
+            guard let self, let view, view === self.terminal else { return }
+            self.model.plainShell = claude == nil
+            if claude == nil {
+                view.feed(text: "\u{1B}[38;5;11mSundown couldn't find a working Claude Code.\u{1B}[0m\r\n"
+                    + "Looked in: \(Launcher.defaultCandidates.joined(separator: ", "))\r\n"
+                    + "Install it from https://claude.com/claude-code, then use Run Again. Here is a plain shell meanwhile.\r\n\r\n")
+            }
+            let shell = ProcessInfo.processInfo.environment["SHELL"].flatMap { $0.isEmpty ? nil : $0 } ?? "/bin/zsh"
+            let settingsPath = self.writeSettings() ?? ""
+            let command = Launcher.command(shell: shell, claude: settingsPath.isEmpty ? nil : claude,
+                                           settingsPath: settingsPath, flags: flags)
+            view.startProcess(executable: command.executable, args: command.args,
+                              environment: self.environment(), currentDirectory: self.model.folder.path)
+        }
+
+        if let cached = Self.cachedClaude, cached != nil {
+            launch(cached)
+        } else {
+            // Checking candidates runs each one, so keep it off the main thread.
+            DispatchQueue.global(qos: .userInitiated).async {
+                let found = Launcher.findClaude()
+                DispatchQueue.main.async {
+                    Self.cachedClaude = found
+                    launch(found)
+                }
+            }
+        }
+    }
+
+    /// Writes the app-owned settings layer and returns its path.
+    private func writeSettings() -> String? {
+        guard let hook = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("sundown-hook"),
+              FileManager.default.isExecutableFile(atPath: hook.path) else {
+            NSLog("Sundown: sundown-hook helper is missing; the HUD will show NO SIGNAL")
+            return writeSettingsFile(Data("{}".utf8))
+        }
+        return writeSettingsFile(Launcher.settingsJSON(hookPath: hook.path))
+    }
+
+    private func writeSettingsFile(_ data: Data) -> String? {
+        guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        let folder = support.appendingPathComponent("Sundown", isDirectory: true)
+        let file = folder.appendingPathComponent("claude-settings.json")
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: file, options: .atomic)
+            return file.path
+        } catch {
+            NSLog("Sundown: could not write settings: \(error)")
+            return nil
+        }
+    }
+
+    private func environment() -> [String] {
+        var env = ProcessInfo.processInfo.environment
+        // Don't let a parent Claude Code session's variables leak into this one.
+        for key in env.keys where key.hasPrefix("CLAUDE") || key.hasPrefix("TERM_") || key == "__CFBundleIdentifier" {
+            env[key] = nil
+        }
+        env["TERM"] = "xterm-256color"
+        env["COLORTERM"] = "truecolor"
+        env["TERM_PROGRAM"] = "Sundown"
+        if env["LANG"] == nil { env["LANG"] = "en_US.UTF-8" }
+        env[Launcher.socketEnvironmentKey] = listener == nil ? nil : socketPath
+        return env.map { "\($0.key)=\($0.value)" }
+    }
+
+    private func handle(_ event: SessionEvent) {
+        let before = model.state
+        model.state.apply(event, now: Date())
+        let after = model.state
+
+        if after.bannerID != before.bannerID, let turn = after.lastTurn {
+            showBanner(turn)
+        }
+        if after.phase == .idle, let queued = queuedOutcome {
+            cancelQueued()
+            send(queued)
+        }
+        if after.phase == .waitingOnUser, before.phase != .waitingOnUser {
+            Attention.request(message: after.job, folder: model.folder.lastPathComponent)
+        }
+    }
+
+    private func handleWorld(_ events: [WorldEvent]) {
+        guard !events.isEmpty else { return }
+        let before = model.world
+        var world = before
+        for event in events { world.apply(event, now: Date()) }
+        model.world = world
+
+        if let call = world.lastCall, call != before.lastCall {
+            receive(call, isNew: call.number != before.lastCall?.number)
+        }
+        if let wipeout = world.lastWipeout, wipeout != before.lastWipeout {
+            showWipeout(wipeout, lasting: 5)
+        }
+        if world.stumbles != before.stumbles {
+            model.stumbleUntil = Date().addingTimeInterval(1.3)
+        }
+    }
+
+    // MARK: Phone
+    //
+    // There is one phone. A call arriving while it is busy waits in a queue and
+    // rings when the one before it is declined, hung up or times out.
+
+    static let ringTime: TimeInterval = 10
+
+    private func receive(_ call: CrewCall, isNew: Bool) {
+        // An answer arriving for a call already on the phone or in the queue updates it in place.
+        if model.phone?.number == call.number {
+            model.phone = call
+            return
+        }
+        if let index = model.waitingCalls.firstIndex(where: { $0.number == call.number }) {
+            model.waitingCalls[index] = call
+            return
+        }
+        guard isNew, Prefs.phoneEnabled else { return }
+        if model.phone == nil {
+            ring(call)
+        } else if model.waitingCalls.count < SessionModel.waitingLimit {
+            model.waitingCalls.append(call)
+        }
+    }
+
+    private func ring(_ call: CrewCall) {
+        model.phoneAnswered = false
+        model.phone = call
+        startRingTimer()
+    }
+
+    /// An unanswered call rings out after `ringTime`. A hidden phone never rings out: its calls wait.
+    private func startRingTimer() {
+        phoneTimer?.invalidate()
+        guard !model.phoneMinimized, !model.phoneAnswered else { return }
+        phoneTimer = Timer.scheduledTimer(withTimeInterval: Self.ringTime, repeats: false) { [weak self] _ in
+            guard let self, !self.model.phoneAnswered, !self.model.phoneMinimized else { return }
+            self.nextCall()
+        }
+    }
+
+    /// Accept: keep the phone up and show the helper's report on it.
+    private func answerPhone() {
+        phoneTimer?.invalidate()
+        model.phoneAnswered = true
+    }
+
+    /// Decline, hang up or ring out: move on to the next waiting call, or put the phone away.
+    private func nextCall() {
+        phoneTimer?.invalidate()
+        model.phoneAnswered = false
+        if model.waitingCalls.isEmpty {
+            model.phone = nil
+            model.phoneMinimized = false
+            window?.makeFirstResponder(terminal)
+        } else {
+            ring(model.waitingCalls.removeFirst())
+        }
+    }
+
+    private func minimizePhone() {
+        phoneTimer?.invalidate()
+        model.phoneMinimized = true
+        window?.makeFirstResponder(terminal)
+    }
+
+    private func restorePhone() {
+        model.phoneMinimized = false
+        startRingTimer()
+    }
+
+    private func clearPhone() {
+        phoneTimer?.invalidate()
+        model.phone = nil
+        model.waitingCalls = []
+        model.phoneAnswered = false
+        model.phoneMinimized = false
+    }
+
+    @objc func togglePhoneCalls(_ sender: Any?) {
+        Prefs.phoneEnabled.toggle()
+        if !Prefs.phoneEnabled { clearPhone() }
+    }
+
+    /// Shows the wipeout card; `lasting` nil keeps it until the session is restarted.
+    private func showWipeout(_ wipeout: Wipeout, lasting: TimeInterval?) {
+        dismissBanner()
+        model.wipeout = wipeout
+        wipeoutTimer?.invalidate()
+        if let lasting {
+            wipeoutTimer = Timer.scheduledTimer(withTimeInterval: lasting, repeats: false) { [weak self] _ in self?.model.wipeout = nil }
+        }
+    }
+
+    /// Any key clears a wipeout card that is over a session still running.
+    func dismissWipeout() {
+        guard model.wipeout != nil, model.ended == nil else { return }
+        wipeoutTimer?.invalidate()
+        model.wipeout = nil
+    }
+
+    @objc func toggleIntel(_ sender: Any?) {
+        model.intelWanted.toggle()
+        Prefs.intelVisible = model.intelWanted
+        layoutIntel()
+    }
+
+    private func layoutIntel() {
+        guard let intelWidth else { return }
+        let width = model.intelShown ? IntelView.width : 0
+        phoneTrailing?.constant = -width
+        if intelWidth.constant != width { intelWidth.constant = width }
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        guard let width = window?.frame.width, width != model.windowWidth else { return }
+        model.windowWidth = width
+        layoutIntel()
+    }
+
+    private func showBanner(_ turn: TurnSummary) {
+        guard model.hudVisible else { return }
+        model.banner = turn
+        bannerTimer?.invalidate()
+        bannerTimer = Timer.scheduledTimer(withTimeInterval: Self.bannerDuration, repeats: false) { [weak self] _ in
+            self?.model.banner = nil
+        }
+    }
+
+    /// Called for every key press in this window; the key still goes to the terminal.
+    func dismissBanner() {
+        guard model.banner != nil else { return }
+        bannerTimer?.invalidate()
+        model.banner = nil
+    }
+
+    // MARK: Loadout menu
+
+    @objc func toggleLoadout(_ sender: Any?) {
+        if model.menu != nil { closeMenu() } else { openMenu(model.ended == nil ? .pause : .ended) }
+    }
+
+    private func openMenu(_ mode: LoadoutMenu.Mode) {
+        dismissBanner()
+        model.wheel = nil
+        model.radioOpen = false
+        model.menu = LoadoutMenuModel(mode: mode, loadout: loadout, folder: model.folder) { [weak self] action, menu in
+            self?.perform(action, menu: menu)
+        }
+    }
+
+    private func closeMenu() {
+        model.menu = nil
+        window?.makeFirstResponder(terminal)
+    }
+
+    /// Keys go to the open menu instead of the terminal. Returns true when the key was used.
+    func handleMenuKey(_ event: NSEvent) -> Bool {
+        if model.radioOpen {
+            return RadioModel.shared.handle(event) { [weak self] in self?.closeRadio() }
+        }
+        if let wheel = model.wheel { return wheel.handle(event) }
+        return model.menu?.handle(event) ?? false
+    }
+
+    // MARK: Radio
+
+    private func layoutRadioLine(visible: Bool) {
+        let height = visible && model.hudVisible ? RadioLine.height : 0
+        if radioLineHeight?.constant != height { radioLineHeight?.constant = height }
+    }
+
+    @objc func toggleRadioLine(_ sender: Any?) {
+        RadioModel.shared.lineVisible.toggle()
+    }
+
+    @objc func toggleRadio(_ sender: Any?) {
+        if model.radioOpen {
+            closeRadio()
+            return
+        }
+        dismissBanner()
+        model.wheel = nil
+        model.menu = nil
+        RadioModel.shared.start()
+        model.radioOpen = true
+    }
+
+    private func closeRadio() {
+        model.radioOpen = false
+        window?.makeFirstResponder(terminal)
+    }
+
+    // MARK: Command wheel
+
+    private var queuedOutcome: WheelItem.Outcome?
+    /// Claude can take a typed command now: it is running and not in the middle of a turn.
+    private var readyForCommand: Bool {
+        model.state.phase == .idle || model.state.phase == .noSignal
+    }
+
+    @objc func toggleWheel(_ sender: Any?) {
+        if model.wheel != nil {
+            closeWheel()
+            return
+        }
+        // Slash commands mean nothing to a plain shell or an exited session.
+        model.radioOpen = false
+        guard model.ended == nil, !model.plainShell, model.menu == nil else {
+            NSSound.beep()
+            return
+        }
+        dismissBanner()
+        let custom = CustomCommands.discover(project: model.folder, home: URL(fileURLWithPath: NSHomeDirectory()))
+        model.wheel = WheelModel(custom: custom, busy: !readyForCommand) { [weak self] item, outcome in
+            self?.perform(outcome, from: item)
+        }
+    }
+
+    private func closeWheel() {
+        model.wheel = nil
+        window?.makeFirstResponder(terminal)
+    }
+
+    private func perform(_ outcome: WheelItem.Outcome, from item: WheelItem) {
+        closeWheel()
+        guard outcome != .dismiss else { return }
+        model.hopUntil = Date().addingTimeInterval(1.1)
+        if readyForCommand {
+            send(outcome)
+        } else {
+            queuedOutcome = outcome
+            if case .type(let text) = outcome { model.queued = text } else { model.queued = item.title }
+        }
+    }
+
+    private func cancelQueued() {
+        queuedOutcome = nil
+        model.queued = nil
+    }
+
+    /// Types a wheel pick into Claude Code, as if the user had typed it.
+    private func send(_ outcome: WheelItem.Outcome) {
+        guard model.ended == nil, let terminal else { return }
+        switch outcome {
+        case .dismiss:
+            break
+        case .keys(let keys):
+            terminal.send(txt: keys)
+        case .type(let text):
+            terminal.send(txt: text)
+            // Return goes separately, after a beat: sent in one burst, Claude Code can take
+            // the whole thing as pasted text and treat Return as a line break.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self, weak terminal] in
+                guard let terminal, terminal === self?.terminal, self?.model.ended == nil else { return }
+                terminal.send(txt: "\r")
+            }
+        }
+    }
+
+    private func perform(_ action: LoadoutMenu.Action, menu: LoadoutMenu) {
+        switch action {
+        case .resume, .back:
+            closeMenu()
+        case .otherFolder:
+            closeMenu()
+            NSApp.sendAction(#selector(AppDelegate.showChooser(_:)), to: nil, from: self)
+        case .start, .restart, .newSession:
+            if model.ended == nil, model.state.phase == .working || model.state.phase == .waitingOnUser,
+               !confirmRestart() { return }
+            loadout = menu.loadout
+            store.save(loadout, for: model.folder)
+            closeMenu()
+            startSession(flags: menu.flags(for: action))
+        }
+    }
+
+    private func confirmRestart() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Claude is in the middle of something"
+        alert.informativeText = "Restarting ends the running Claude now. Work it has not finished in this turn is lost."
+        alert.addButton(withTitle: "Restart")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    // MARK: Menu actions
+
+    @objc func toggleHUD(_ sender: Any?) {
+        model.hudVisible.toggle()
+        jobBandHeight.constant = model.hudVisible ? JobBand.height : 0
+        jobBand.isHidden = !model.hudVisible
+        if !model.hudVisible { dismissBanner() }
+        layoutIntel()
+        layoutRadioLine(visible: RadioModel.shared.lineVisible)
+    }
+
+    @objc func biggerText(_ sender: Any?) { resizeFont(by: 1) }
+    @objc func smallerText(_ sender: Any?) { resizeFont(by: -1) }
+
+    private func resizeFont(by delta: CGFloat) {
+        let current = Prefs.font
+        let size = min(40, max(8, current.pointSize + delta))
+        applyFont(NSFontManager.shared.convert(current, toSize: size))
+    }
+
+    @objc func showFontPanel(_ sender: Any?) {
+        NSFontManager.shared.target = self
+        NSFontManager.shared.setSelectedFont(Prefs.font, isMultiple: false)
+        NSFontManager.shared.orderFrontFontPanel(self)
+    }
+
+    @objc func changeFont(_ sender: NSFontManager?) {
+        guard let manager = sender else { return }
+        applyFont(manager.convert(Prefs.font))
+    }
+
+    private func applyFont(_ font: NSFont) {
+        Prefs.font = font
+        NotificationCenter.default.post(name: .sundownFontChanged, object: nil)
+    }
+
+    func reloadFont() { terminal?.font = Prefs.font }
+
+    // MARK: LocalProcessTerminalViewDelegate
+
+    func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {
+        if model.columns != newCols { model.columns = newCols }
+    }
+
+    func setTerminalTitle(source: LocalProcessTerminalView, title: String) {}
+    func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
+
+    func processTerminated(source: TerminalView, exitCode: Int32?) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, source === self.terminal else { return }
+            self.model.ended = .exited(exitCode)
+            self.clearPhone()
+            // 130 and 143 are the user ending Claude with Ctrl-C or the window closing it.
+            let code = exitCode ?? 0
+            if !self.model.plainShell {
+                if code == 0 || code == 130 || code == 143 {
+                    let world = self.model.world
+                    self.wipeoutTimer?.invalidate()
+                    self.model.wipeout = nil
+                    self.model.gameOver = GameOverStats(seconds: world.startedAt.map { Date().timeIntervalSince($0) } ?? 0, turns: world.turns,
+                                                        toolCalls: world.toolCalls, filesEdited: world.filesEdited,
+                                                        helpers: world.helpersUsed, costUSD: self.model.state.costUSD)
+                } else {
+                    self.showWipeout(Wipeout(number: (self.model.world.lastWipeout?.number ?? 0) + 1,
+                                             reason: "Claude Code quit unexpectedly (exit code \(code))"), lasting: nil)
+                }
+            }
+            self.cancelQueued()
+            self.model.wheel = nil
+            self.dismissBanner()
+            if !self.model.hudVisible { self.toggleHUD(nil) }
+        }
+    }
+
+    // MARK: NSWindowDelegate
+
+    func windowWillClose(_ notification: Notification) {
+        pruneTimer?.invalidate()
+        bannerTimer?.invalidate()
+        phoneTimer?.invalidate()
+        wipeoutTimer?.invalidate()
+        if model.ended == nil { terminal?.terminate() }
+        listener?.stop()
+        if IntroGate.shared.owner == ObjectIdentifier(model) { IntroGate.shared.dismiss() }
+        onClose?(self)
+    }
+}
+
+extension Notification.Name {
+    static let sundownFontChanged = Notification.Name("SundownFontChanged")
+}
+
+/// Tells the user Claude is waiting when Sundown is not the front app.
+enum Attention {
+    private static var askedPermission = false
+
+    static func request(message: String, folder: String) {
+        guard !NSApp.isActive else { return }
+        NSApp.requestUserAttention(.informationalRequest)
+
+        // Notifications need a real app bundle; a bare debug binary has none.
+        guard Bundle.main.bundleIdentifier != nil else { return }
+        let centre = UNUserNotificationCenter.current()
+        let post = {
+            let content = UNMutableNotificationContent()
+            content.title = "Your move — \(folder)"
+            content.body = message.replacingOccurrences(of: "YOUR MOVE", with: "").trimmingCharacters(in: .whitespaces)
+            if content.body.isEmpty { content.body = "Claude is waiting for you." }
+            centre.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+        }
+        if askedPermission {
+            post()
+        } else {
+            askedPermission = true
+            centre.requestAuthorization(options: [.alert, .sound]) { granted, _ in if granted { post() } }
+        }
+    }
+}

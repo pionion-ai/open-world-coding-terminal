@@ -1,0 +1,186 @@
+# Sundown
+
+A Mac terminal made for one job: running Claude Code inside a neon-coast HUD.
+The look is original (dusk sky, palms, pink and teal neon); it uses no game
+artwork, logos or lettering.
+
+## Build and run
+
+```sh
+./scripts/bundle.sh          # builds build/Sundown.app
+open build/Sundown.app
+```
+
+Needs Xcode's Swift toolchain. Drag `build/Sundown.app` to Applications if you
+want it in Launchpad. Drop a folder on the dock icon, or
+`open -a Sundown ~/some/folder`, to skip the folder chooser.
+
+## What the HUD shows
+
+| Element | Meaning |
+|---|---|
+| Heat (five diamonds) | Claude's context window in use, one per 20%. The fifth pulses. |
+| Cost | Claude Code's own estimate of the session cost. |
+| Radar | Sweeps while Claude works. Blips are tool calls: teal read, pink edit, orange shell, cream web, violet helper agent, yellow other. They fade over 20 seconds. |
+| NOW ▸ | What Claude is doing. `NO SIGNAL` means no events have arrived (plain shell, or hooks not loaded). |
+| Flamingo | Sundown's mascot acts out what Claude is doing: dozing (no signal), standing by, thinking, reading, pecking at an edit, running (shell), surfing (web), leading chicks (helper agents), jumping with a "!" (your move) and celebrating (job done). |
+| 5H / WEEK dials | Your usage limits, as Claude Code reports them: share used, with the reset time in the tooltip. They turn red and throb from 90%. Shown only when Claude sends limit figures (subscription accounts, after the first reply). |
+| JOB DONE | Shown when Claude finishes a turn that ran 30 seconds or longer: time, tool calls, cost of the turn. Gone after 3 seconds or on any key. Quick turns finish quietly. |
+| Pink title strip | Claude is waiting on you. If Sundown is in the background the dock icon bounces and a notification is posted. |
+
+## Loadout menu
+
+Picking a folder opens the Loadout: choose model, effort, permission mode and
+which conversation to use, then Start. Use ↑↓ to select, ←→ to change, Return
+to start, Esc to go back; the mouse works too. The command that will run is
+shown at the bottom. "Default" passes no flag, so your own Claude settings
+decide. Each folder remembers its last loadout; ⌥-click a folder (or drop one
+on the dock icon) to start with it straight away.
+
+⌘P opens the same menu over a running session as a pause menu. Changing a
+value there only takes effect through "Restart with this loadout", which ends
+Claude and continues the same conversation, or "New session". After Claude
+exits, Run Again opens the menu too.
+
+The permission modes that switch checks off (`bypassPermissions`, `dontAsk`)
+are deliberately not on the menu.
+
+## Command wheel
+
+⌘K opens a radial menu of Claude Code commands over the session: Model,
+Effort, Mode (cycles the permission mode), Compact, Clear, Resume, Context,
+and Mine (your own commands, found by name in `.claude/commands` and
+`.claude/skills` in the project and your home folder). Turn with the arrow
+keys or the mouse, pick with Return or a click, Esc goes back a ring and
+then closes.
+
+A pick types the slash command into Claude Code and presses Return, as if
+you had typed it. Things to know:
+
+- If Claude is mid-turn the pick is queued, shown at the bottom right, and
+  typed when the turn ends. Click the queued label to cancel it.
+- Clear asks for confirmation first.
+- `/model` also saves the choice as your default for new sessions; that is
+  how Claude Code's own command behaves.
+- The wheel types into whatever is already in Claude's input box, so use it
+  with an empty prompt.
+- The slices are listed in `Sources/SundownCore/CommandWheel.swift`; edit
+  that file if a Claude Code update renames a command.
+
+## Intel sidebar, phone, wipeout and game over
+
+⌘I (or the INTEL button) shows a panel to the right of the terminal:
+
+- **Mission:** your latest prompt, with Claude's to-do list as objectives.
+  When Claude keeps no to-do list it shows Claude's latest moves instead.
+- **Crew:** each helper agent Claude starts, as a chick that trots while the
+  helper is out and stands still once it is back. Hover for its report.
+- **Map:** a tower per top-level folder Claude has touched. Taller is busier,
+  pink means edited, teal means read, lit windows are recent files, and the
+  pin marks where Claude is now.
+
+The sidebar hides itself when the window is narrower than 900 points.
+
+When a helper reports back, a phone rings at the bottom right showing who is
+calling. Accept opens the helper's report on the phone, where you can scroll
+and select it; Decline or Hang up puts the phone away. There is only ever one phone. Calls that arrive while it is busy wait in a
+queue (the phone shows "+2 waiting") and ring in turn when you decline, hang
+up, or let a call ring out after 10 seconds. The ⌄ button hides the phone as
+a small "3 calls" tab; calls keep queuing behind it and never ring out while
+hidden; click the tab to bring the phone back. View ▸ Phone Calls From
+Helpers turns the phone off entirely. Reports always stay in the Crew list's
+tooltips. A turn that dies on an error (rate limit, sign-in,
+server trouble) shows a WIPEOUT card; a single failed command only makes the
+flamingo stumble. When the session ends (`/exit`, Ctrl-D) you get a GAME OVER
+card with the session's totals; if Claude Code crashes you get WIPEOUT.
+
+Known gap: pressing Esc to interrupt Claude sends no event, so the strip can
+keep saying THINKING until your next prompt.
+
+## Text
+
+Text is SF Mono Medium 14 by default (⌘T to change). **View ▸ Smooth Text**
+(on by default) cross-fades new output in rather than snapping it.
+**View ▸ GPU Text Rendering** (off by default) draws text on the GPU with
+weight-corrected blending; try it if text looks thin or ragged.
+
+Claude Code draws a grid of fixed-width characters, so Sundown cannot use a
+proportional font or animate individual letters.
+
+## Radio
+
+⌘R (or the ♪ button in the bottom strip) opens the radio dial. It controls
+Spotify or Apple Music on this Mac through AppleScript: play/pause, next,
+previous, what is playing, and a dial of stations. There is no account
+link, API key or network access; the music app must be installed.
+
+- The station ring turns under a fixed needle like a tuner, a record spins in
+  the middle while music plays, and tuning in throws a burst of static. The
+  dancing spectrum is decoration: Sundown cannot hear the music.
+- **Now-playing line:** ⌘⇧R (or "Show top line" in the dial) pins a line under
+  the title strip with an on-air light, the station, the scrolling track and
+  play, next and previous buttons. It appears by itself the first time you
+  tune in; ✕ hides it.
+- **Spotify stations** are links you save: in Spotify use Share ▸ Copy link
+  on a playlist, album or artist, then press "+ Add copied link" and name it.
+  Up to 10, stored in `~/Library/Application Support/Sundown/stations.json`.
+- **Apple Music stations** are your first 10 playlists.
+- The first use makes macOS ask whether Sundown may control the music app.
+  If you decline, enable it later in System Settings ▸ Privacy & Security ▸
+  Automation.
+- Nothing is asked of either app until you open the radio for the first time.
+
+The bottom strip has COMMANDS and LOADOUT buttons that open the wheel and the
+Loadout menu; clicking the flamingo opens the wheel too.
+
+## Shortcuts
+
+| Keys | Action |
+|---|---|
+| ⌘N | New session (folder chooser) |
+| ⌘K | Command wheel |
+| ⌘I | Intel sidebar |
+| ⌘R | Radio dial |
+| ⌘⇧R | Show or hide the now-playing line |
+| ⌘P | Loadout / pause menu |
+| ⌘⇧U | Show or hide the HUD |
+| ⌘+ / ⌘− | Bigger or smaller text |
+| ⌘T | Choose a font |
+| View ▸ Play Intro at Launch | Turn the title card on or off |
+
+## What Sundown does to Claude Code
+
+- It starts Claude through your login shell with
+  `claude --settings ~/Library/Application Support/Sundown/claude-settings.json`.
+  Your own Claude settings files are never read or changed.
+- That file adds hooks that forward events to the window. Checked against
+  Claude Code 2.1.332: these are added to your own hooks, which keep running.
+- It sets a status line that feeds the HUD and prints the folder name. Inside
+  Sundown this replaces your own status line.
+- Claude draws most of its interface in fixed colours. To make it follow the
+  Sundown palette, run `/theme` in Claude and pick "dark (ANSI colors)".
+- Claude Code is looked for in `~/.local/bin`, `/opt/homebrew/bin`,
+  `/usr/local/bin` and `~/.claude/local`. If none works you get a plain shell.
+
+## Artwork
+
+The launch splash and the start screen use illustrations generated with
+Gemini and kept in `Art/`. `Art/STYLE.md` is the style guide,
+`Art/prompts.json` holds every prompt, and `scripts/generate-art.sh`
+regenerates an asset. `scripts/bundle.sh` copies scaled JPEGs into the app.
+If an image is missing the app falls back to its code-drawn art.
+
+View ▸ Play Intro at Launch turns the splash off; any key skips it.
+
+## Development
+
+```sh
+swift test                                   # event parsing, session state, launcher, socket, hook helper
+swift run Sundown --snapshot /tmp/sundown    # render the HUD, intro and chooser to PNGs with sample data
+```
+
+Setting `SUNDOWN_DEBUG_CAPTURE=<folder>` makes the app save a picture of its
+windows there on `SIGUSR1`. The terminal's background is drawn by a layer and
+shows as transparent in those pictures.
+
+Design and plan: `docs/superpowers/`.

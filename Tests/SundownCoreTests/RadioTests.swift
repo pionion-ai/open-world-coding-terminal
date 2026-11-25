@@ -1,0 +1,113 @@
+import XCTest
+import AppKit
+@testable import SundownCore
+
+final class RadioTests: XCTestCase {
+    func testSpotifyLinkBecomesURI() {
+        XCTAssertEqual(RadioStation.spotifyURI(from: "https://open.spotify.com/playlist/37i9dQZF1DX4sWSpwq3LiO?si=abc123"),
+                       "spotify:playlist:37i9dQZF1DX4sWSpwq3LiO")
+        XCTAssertEqual(RadioStation.spotifyURI(from: "  https://open.spotify.com/intl-de/album/4aawyAB9vmqN3uQ7FjRGTy  \n"),
+                       "spotify:album:4aawyAB9vmqN3uQ7FjRGTy")
+        XCTAssertEqual(RadioStation.spotifyURI(from: "spotify:artist:0OdUWJ0sBjDrqHygGUXeCF"), "spotify:artist:0OdUWJ0sBjDrqHygGUXeCF")
+        XCTAssertEqual(RadioStation.spotifyURI(from: "https://open.spotify.com/track/11dFghVXANMlKmJXsNCbNl"), "spotify:track:11dFghVXANMlKmJXsNCbNl")
+    }
+
+    func testThingsThatAreNotSpotifyLinksAreRejected() {
+        for text in ["", "hello", "https://example.com/playlist/abc", "https://open.spotify.com/", "https://open.spotify.com/user/bob",
+                     "spotify:playlist:", "spotify:playlist:abc\" & (do shell script \"x\")", "https://open.spotify.com/playlist/abc def"] {
+            XCTAssertNil(RadioStation.spotifyURI(from: text), text)
+        }
+    }
+
+    func testScriptsQuoteNamesSafely() {
+        let script = RadioScript.play(RadioStation(name: "x", target: #"My "Best" \ Mix"#), on: .music)
+        XCTAssertTrue(script.contains(#"play playlist "My \"Best\" \\ Mix""#), script)
+        XCTAssertTrue(script.contains(#"application id "com.apple.Music""#))
+        let spotify = RadioScript.play(RadioStation(name: "x", target: "spotify:playlist:abc"), on: .spotify)
+        XCTAssertTrue(spotify.contains(#"play track "spotify:playlist:abc""#))
+        XCTAssertTrue(spotify.contains(#"application id "com.spotify.client""#))
+    }
+
+    func testStatusScriptNeverLaunchesThePlayer() {
+        for player in RadioPlayer.allCases {
+            let script = RadioScript.status(player)
+            XCTAssertTrue(script.contains("is running"), "must check before telling the app anything")
+        }
+    }
+
+    func testTransportScripts() {
+        XCTAssertTrue(RadioScript.transport(.toggle, on: .spotify).contains("playpause"))
+        XCTAssertTrue(RadioScript.transport(.next, on: .music).contains("next track"))
+        XCTAssertTrue(RadioScript.transport(.previous, on: .music).contains("previous track"))
+        XCTAssertTrue(RadioScript.transport(.pause, on: .spotify).contains("pause"))
+    }
+
+    func testParseStatus() {
+        XCTAssertEqual(NowPlaying.parse("playing\nNight Drive\nThe Coast\n"), NowPlaying(state: .playing, track: "Night Drive", artist: "The Coast"))
+        XCTAssertEqual(NowPlaying.parse("paused\nSong\n"), NowPlaying(state: .paused, track: "Song", artist: nil))
+        XCTAssertEqual(NowPlaying.parse("off"), NowPlaying(state: .off))
+        XCTAssertEqual(NowPlaying.parse("stopped\n"), NowPlaying(state: .stopped))
+        XCTAssertEqual(NowPlaying.parse(""), NowPlaying(state: .off))
+        XCTAssertEqual(NowPlaying.parse("kAEPlaying garbage"), NowPlaying(state: .off))
+        XCTAssertEqual(NowPlaying(state: .playing, track: "A", artist: "B").line, "A — B")
+        XCTAssertEqual(NowPlaying(state: .playing, track: "A").line, "A")
+        XCTAssertNil(NowPlaying(state: .off).line)
+    }
+
+    func testParsePlaylists() {
+        XCTAssertEqual(RadioScript.parsePlaylists("Chill, Vol. 1\nRun\n\nRun\n"), ["Chill, Vol. 1", "Run"])
+        XCTAssertEqual(RadioScript.parsePlaylists(""), [])
+    }
+
+    func testStationStore() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("sd-radio-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let store = RadioStationStore(file: file)
+        XCTAssertEqual(store.stations, [])
+        XCTAssertTrue(store.add(RadioStation(name: "Night", target: "spotify:playlist:a")))
+        XCTAssertFalse(store.add(RadioStation(name: "Again", target: "spotify:playlist:a")), "same target twice")
+        XCTAssertTrue(store.add(RadioStation(name: "Day", target: "spotify:playlist:b")))
+        XCTAssertEqual(RadioStationStore(file: file).stations.map(\.name), ["Night", "Day"])
+        store.remove(target: "spotify:playlist:a")
+        XCTAssertEqual(RadioStationStore(file: file).stations.map(\.name), ["Day"])
+        try Data("nonsense".utf8).write(to: file)
+        XCTAssertEqual(RadioStationStore(file: file).stations, [])
+    }
+
+    func testStoreIsCapped() {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("sd-radio-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let store = RadioStationStore(file: file)
+        for i in 0..<20 { _ = store.add(RadioStation(name: "s\(i)", target: "spotify:playlist:p\(i)")) }
+        XCTAssertEqual(store.stations.count, RadioStationStore.limit)
+    }
+
+    /// Compiles every script against the real apps' scripting dictionaries. Compiling
+    /// sends the apps nothing, so it neither launches them nor asks for permission.
+    func testScriptsCompileForInstalledPlayers() throws {
+        var checked = 0
+        for player in RadioPlayer.allCases {
+            guard NSWorkspace.shared.urlForApplication(withBundleIdentifier: player.bundleID) != nil else { continue }
+            var scripts = [RadioScript.status(player), RadioScript.transport(.toggle, on: player), RadioScript.transport(.next, on: player),
+                           RadioScript.transport(.previous, on: player), RadioScript.transport(.pause, on: player),
+                           RadioScript.play(RadioStation(name: "n", target: player == .spotify ? "spotify:playlist:abc" : #"A "quoted" list"#), on: player)]
+            if player == .music { scripts.append(RadioScript.musicPlaylists) }
+            for script in scripts {
+                let out = FileManager.default.temporaryDirectory.appendingPathComponent("sd-\(UUID().uuidString).scpt")
+                defer { try? FileManager.default.removeItem(at: out) }
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/osacompile")
+                process.arguments = ["-o", out.path, "-e", script]
+                let err = Pipe()
+                process.standardError = err
+                try process.run()
+                let problem = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                process.waitUntilExit()
+                XCTAssertEqual(process.terminationStatus, 0, "\(player): \(problem)\n\(script)")
+                checked += 1
+            }
+        }
+        print("compiled \(checked) radio scripts")
+        try XCTSkipIf(checked == 0, "neither Spotify nor Apple Music is installed")
+    }
+}
