@@ -2,6 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <!-- Claude Code's voice mode (hold Space) records from the microphone. -->
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
     <!-- The radio controls Spotify and Apple Music with Apple events. -->
     <key>com.apple.security.automation.apple-events</key>
     <true/>

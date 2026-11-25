@@ -111,6 +111,12 @@ weight-corrected blending; try it if text looks thin or ragged.
 Claude Code draws a grid of fixed-width characters, so Token Heist cannot use a
 proportional font or animate individual letters.
 
+## Voice mode
+
+Claude Code's voice dictation (hold Space) works here. The first time, macOS
+asks whether Token Heist may use the microphone; if you declined, turn
+it on in System Settings ▸ Privacy & Security ▸ Microphone.
+
 ## Radio
 
 ⌘R (or the ♪ button in the bottom strip) opens the radio dial. It controls

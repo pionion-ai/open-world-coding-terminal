@@ -17,6 +17,7 @@
     <key>NSDocumentsFolderUsageDescription</key><string>Commands you and Claude Code run in this terminal may read and change files in your Documents folder.</string>
     <key>NSDownloadsFolderUsageDescription</key><string>Commands you and Claude Code run in this terminal may read and change files in your Downloads folder.</string>
     <key>NSHumanReadableCopyright</key><string>Token Heist: TLV Edition. Not affiliated with any game publisher or with Anthropic.</string>
+    <key>NSMicrophoneUsageDescription</key><string>Claude Code's voice mode records your speech when you hold Space to dictate.</string>
     <key>NSAppleEventsUsageDescription</key><string>The radio controls playback in Spotify or Apple Music.</string>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>CFBundleDocumentTypes</key>
