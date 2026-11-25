@@ -12,6 +12,8 @@ final class RadioModel: ObservableObject {
     @Published private(set) var stations: [RadioStation] = []
     @Published var selected = 0
     @Published private(set) var message: String?
+    /// macOS refused to let the app control the music player; cleared once a command gets through.
+    @Published private(set) var permissionDenied = false
     /// The station last tuned in from the dial, shown on the status line.
     @Published private(set) var tuned: String?
     /// Goes up on every tune-in, so views can play a burst of static.
@@ -183,11 +185,25 @@ final class RadioModel: ObservableObject {
                 denied = problem.contains("-1743")
             } catch {}
             DispatchQueue.main.async {
-                if denied { self?.flash("ALLOW \(Brand.name.uppercased()) IN SYSTEM SETTINGS ▸ PRIVACY & SECURITY ▸ AUTOMATION") }
+                if denied {
+                    self?.permissionDenied = true
+                } else if output != nil {
+                    self?.permissionDenied = false
+                }
                 completion(output)
             }
         }
     }
+
+    /// Opens System Settings at Privacy & Security ▸ Automation, where the switch lives.
+    func openAutomationSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    /// Shows the permission notice in the snapshot tool.
+    func previewPermissionDenied(_ denied: Bool) { permissionDenied = denied }
 
     /// Fills the dial with sample data for the snapshot tool. Touches no music app.
     func loadPreview(stations: [RadioStation], now: NowPlaying) {
@@ -340,6 +356,14 @@ struct RadioLine: View {
                 LineButton(glyph: "◂◂", help: "Previous") { radio.transport(.previous) }
                 LineButton(glyph: playing ? "❚❚" : "▶", help: playing ? "Pause" : "Play") { radio.transport(.toggle) }
                 LineButton(glyph: "▸▸", help: "Next") { radio.transport(.next) }
+                if radio.permissionDenied {
+                    Button(action: radio.openAutomationSettings) {
+                        Text("ALLOW ↗").font(Theme.mono(9.5, weight: .heavy)).tracking(1).foregroundStyle(Theme.background)
+                            .padding(.horizontal, 8).frame(height: 20).background(Capsule().fill(Theme.orange))
+                    }
+                    .buttonStyle(.plain).fixedSize()
+                    .help("macOS is blocking control of the music player. Opens Privacy & Security ▸ Automation.")
+                }
                 LineButton(glyph: "◎", help: "Open the dial (⌘R)", action: openDial)
                 LineButton(glyph: "✕", help: "Hide this line (⌘⇧R)") { radio.lineVisible = false }
             }
@@ -397,10 +421,21 @@ struct RadioView: View {
             Theme.background.opacity(0.9).contentShape(Rectangle()).onTapGesture(perform: close)
             Sunburst(playing: radio.isPlaying)
             VStack(spacing: 10) {
-                Text(radio.message ?? "RADIO · \(radio.player.title)")
-                    .font(Theme.mono(11, weight: .bold)).tracking(3)
-                    .foregroundStyle(radio.message == nil ? Theme.text.opacity(0.85) : Theme.orange)
-                    .lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 20)
+                if radio.permissionDenied {
+                    HStack(spacing: 12) {
+                        Text("MACOS IS BLOCKING CONTROL OF \(radio.player.title)")
+                            .font(Theme.mono(11, weight: .bold)).tracking(2).foregroundStyle(Theme.orange)
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                        BandButton(title: "OPEN AUTOMATION SETTINGS ↗", color: Theme.orange) { radio.openAutomationSettings() }
+                            .help("Opens System Settings ▸ Privacy & Security ▸ Automation. Turn on \(radio.player == .spotify ? "Spotify" : "Music") under \(Brand.name), then try again.")
+                    }
+                    .padding(.horizontal, 20)
+                } else {
+                    Text(radio.message ?? "RADIO · \(radio.player.title)")
+                        .font(Theme.mono(11, weight: .bold)).tracking(3)
+                        .foregroundStyle(radio.message == nil ? Theme.text.opacity(0.85) : Theme.orange)
+                        .lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 20)
+                }
                 ZStack {
                     TunerScale(radius: outer + 24).rotationEffect(.degrees(turn * 0.5))
                     if stations.isEmpty {

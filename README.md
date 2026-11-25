@@ -140,8 +140,8 @@ link, API key or network access; the music app must be installed.
   Up to 10, stored in `~/Library/Application Support/Sundown/stations.json`.
 - **Apple Music stations** are your first 10 playlists.
 - The first use makes macOS ask whether Token Heist may control the music app.
-  If you decline, enable it later in System Settings ▸ Privacy & Security ▸
-  Automation.
+  If you decline, the dial and the now-playing line show a button that
+  opens System Settings ▸ Privacy & Security ▸ Automation directly.
 - Nothing is asked of either app until you open the radio for the first time.
 
 The bottom strip has COMMANDS and LOADOUT buttons that open the wheel and the

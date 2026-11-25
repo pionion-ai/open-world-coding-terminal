@@ -126,6 +126,10 @@ enum Snapshot {
         save(ZStack { window(working, width: 1000, height: 700); RadioView(close: {}).padding(.top, TitleBand.height + RadioLine.height).padding(.bottom, JobBand.height) }
             .frame(width: 1000, height: 700), "radio", in: folder)
         save(window(working, width: 1000, height: 300), "radio-line", in: folder)
+        RadioModel.shared.previewPermissionDenied(true)
+        save(ZStack { window(working, width: 1000, height: 700); RadioView(close: {}).padding(.top, TitleBand.height + RadioLine.height).padding(.bottom, JobBand.height) }
+            .frame(width: 1000, height: 320, alignment: .top).clipped(), "radio-permission", in: folder)
+        RadioModel.shared.previewPermissionDenied(false)
         showRadioLine = false
         RadioModel.shared.lineVisible = lineWas
         if let slides = Art.splashSlides {
