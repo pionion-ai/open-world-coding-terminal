@@ -17,7 +17,9 @@ OLD="/Applications/.$NAME.old"
 [ -d "$SOURCE" ] || { echo "Nothing to install: $SOURCE is missing." >&2; exit 1; }
 # Only Developer ID builds are installed: macOS ties granted permissions (microphone,
 # music control) to the signature, and an ad-hoc build would lose them.
-if ! codesign -dvv "$SOURCE" 2>&1 | grep -q "Authority=Developer ID Application"; then
+# Captured first: piping straight into `grep -q` can fail under pipefail when grep exits early.
+SIGNATURE="$(codesign -dvv "$SOURCE" 2>&1 || true)"
+if [[ "$SIGNATURE" != *"Authority=Developer ID Application"* ]]; then
     echo "Not installing: $SOURCE is not signed with a Developer ID (run scripts/release.sh)." >&2
     exit 1
 fi
