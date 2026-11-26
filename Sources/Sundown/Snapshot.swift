@@ -105,8 +105,12 @@ enum Snapshot {
         let wheelRing = WheelModel(custom: [], busy: true) { _, _ in }
         _ = wheelRing.wheel.activate()
         wheelRing.wheel.select(1)
-        let wheelMany = WheelModel(custom: ["anthropic-news", "app-publish", "codex-parallel", "deepstream-dev", "docx", "find-skills", "gemini-docs",
-                                            "gemini-image", "gemini-opinion", "gemini-parallel", "gemini-research", "google-gemini-news"], busy: false) { _, _ in }
+        let wheelMany = WheelModel(commands: ["anthropic-news", "app-publish", "codex-parallel", "deepstream-dev", "docx", "find-skills", "gemini-docs",
+                                              "gemini-image", "gemini-opinion", "gemini-parallel", "gemini-research", "google-gemini-news"].map {
+            CustomCommand(name: $0, overview: $0 == "gemini-research"
+                ? "Use Gemini's agentic AI capabilities: Deep Research Agent for autonomous multi-step research, and Agentic Vision for active image investigation. Run a deep research query or analyze an image right now via bundled scripts."
+                : nil)
+        }, busy: false) { _, _ in }
         wheelMany.wheel.select(wheelMany.wheel.items.count - 1)
         _ = wheelMany.wheel.activate()
         wheelMany.wheel.select(10)
@@ -114,8 +118,8 @@ enum Snapshot {
             let host = SessionModel(folder: working.folder)
             host.state = working.state
             host.queued = name == "wheel-model-busy" ? "/compact" : nil
-            save(ZStack { window(host, width: 1000, height: 640); WheelView(model: wheel).padding(.top, TitleBand.height).padding(.bottom, JobBand.height) }
-                .frame(width: 1000, height: 640), name, in: folder)
+            save(ZStack { window(host, width: name == "wheel-many" ? 1240 : 1000, height: 640); WheelView(model: wheel).padding(.top, TitleBand.height).padding(.bottom, JobBand.height) }
+                .frame(width: name == "wheel-many" ? 1240 : 1000, height: 640), name, in: folder)
         }
         RadioModel.shared.loadPreview(
             stations: ["Night Drive", "Coast FM", "Deep Focus", "Synth Tide", "Lo-fi Pier", "Salsa Sur"].map { RadioStation(name: $0, target: $0) },

@@ -15,6 +15,12 @@ final class WheelModel: ObservableObject {
         self.onOutcome = onOutcome
     }
 
+    init(commands: [CustomCommand], busy: Bool, onOutcome: @escaping (WheelItem, WheelItem.Outcome) -> Void) {
+        self.wheel = CommandWheel(commands: commands)
+        self.busy = busy
+        self.onOutcome = onOutcome
+    }
+
     func activate() {
         let item = wheel.selectedItem
         if let outcome = wheel.activate() { onOutcome(item, outcome) }
@@ -107,6 +113,23 @@ struct WheelView: View {
                     .foregroundStyle(Theme.text.opacity(0.6))
             }
             .animation(.spring(duration: 0.28), value: wheel.depth)
+            // What the selected command of your own says it does, beside the wheel.
+            if wheel.selectedItem.isCustom {
+                GeometryReader { geo in
+                    let room = (geo.size.width - size) / 2
+                    if room >= 200 {
+                        overviewPanel(wheel.selectedItem)
+                            .frame(width: min(300, room - 28))
+                            .position(x: geo.size.width / 2 + size / 2 + room / 2, y: geo.size.height / 2)
+                    } else {
+                        // No room at the side in a narrow window: a strip along the bottom instead.
+                        overviewPanel(wheel.selectedItem, compact: true)
+                            .frame(maxWidth: geo.size.width - 40)
+                            .position(x: geo.size.width / 2, y: geo.size.height - 44)
+                    }
+                }
+                .allowsHitTesting(false)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -155,6 +178,30 @@ struct WheelView: View {
             }
         }
         .animation(.spring(duration: 0.2), value: selected)
+    }
+
+    private func overviewPanel(_ item: WheelItem, compact: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: compact ? 3 : 8) {
+            if !compact {
+                Text("WHAT IT DOES").font(Theme.mono(9, weight: .heavy)).tracking(2.5).foregroundStyle(Theme.teal)
+                Text(item.title).font(Theme.display(17)).tracking(0.5).foregroundStyle(Theme.yellow)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+            }
+            Text(item.overview ?? "This command's file has no description.")
+                .font(Theme.mono(compact ? 10 : 11, weight: .medium))
+                .foregroundStyle(item.overview == nil ? Theme.dim : Theme.text.opacity(0.92))
+                .lineSpacing(2).lineLimit(compact ? 2 : 14)
+                .fixedSize(horizontal: false, vertical: true)
+            if !compact {
+                Text("⏎ RUN").font(Theme.mono(9, weight: .heavy)).tracking(2).foregroundStyle(Theme.pink).padding(.top, 2)
+            }
+        }
+        .padding(compact ? 9 : 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(nsColor: NSColor(hex: 0x1A0D38)).opacity(0.96)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.teal.opacity(0.7), lineWidth: 1.2))
+        .glow(Theme.teal, radius: 3)
+        .animation(.easeOut(duration: 0.12), value: item.title)
     }
 
     private func hub(_ item: WheelItem, depth: Int) -> some View {

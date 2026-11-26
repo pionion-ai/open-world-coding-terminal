@@ -48,11 +48,17 @@ public struct WheelItem: Equatable, Sendable {
     public let title: String
     public let hint: String
     public let kind: Kind
+    /// For the user's own commands: what the command says about itself, when it says anything.
+    public let overview: String?
+    /// True for the user's own commands, which get the overview panel.
+    public let isCustom: Bool
 
-    public init(_ title: String, _ hint: String, _ kind: Kind) {
+    public init(_ title: String, _ hint: String, _ kind: Kind, overview: String? = nil, isCustom: Bool = false) {
         self.title = title
         self.hint = hint
         self.kind = kind
+        self.overview = overview
+        self.isCustom = isCustom
     }
 
     public var opensRing: Bool { if case .ring = kind { return true } else { return false } }
@@ -66,6 +72,10 @@ public struct CommandWheel: Equatable, Sendable {
     public private(set) var selected = 0
 
     public init(custom: [String]) {
+        self.init(commands: custom.map { CustomCommand(name: $0) })
+    }
+
+    public init(commands custom: [CustomCommand]) {
         func command(_ title: String, _ hint: String, _ text: String) -> WheelItem {
             WheelItem(title, hint, .fire(.type(text)))
         }
@@ -95,7 +105,8 @@ public struct CommandWheel: Equatable, Sendable {
         ]
         if !custom.isEmpty {
             root.append(WheelItem("MINE", "Your own commands", .ring(
-                custom.map { command("/\($0)", "Run /\($0)", "/\($0)") }, initial: 0)))
+                custom.map { WheelItem("/\($0.name)", "Run /\($0.name)", .fire(.type("/\($0.name)")), overview: $0.overview, isCustom: true) },
+                initial: 0)))
         }
         rings = [root]
     }
@@ -145,34 +156,86 @@ public struct CommandWheel: Equatable, Sendable {
     }
 }
 
-/// Finds the user's own slash commands by name. Reads directory listings only.
+/// One of the user's own slash commands.
+public struct CustomCommand: Equatable, Sendable {
+    public var name: String
+    /// The `description` from the command file's header, if it has one.
+    public var overview: String?
+
+    public init(name: String, overview: String? = nil) {
+        self.name = name
+        self.overview = overview
+    }
+}
+
+/// Finds the user's own slash commands. Reads directory listings and the header at
+/// the top of each command file, for its description; nothing else in the files.
 public enum CustomCommands {
     public static let limit = 12
+    static let overviewLimit = 420
+    static let headerBytes = 8 * 1024
 
     public static func discover(project: URL, home: URL) -> [String] {
+        discoverCommands(project: project, home: home).map(\.name)
+    }
+
+    public static func discoverCommands(project: URL, home: URL) -> [CustomCommand] {
         var seen = Set<String>()
-        var names: [String] = []
+        var result: [CustomCommand] = []
         for base in [project, home] {
             let found = (commands(in: base.appendingPathComponent(".claude/commands"))
-                + skills(in: base.appendingPathComponent(".claude/skills"))).sorted()
-            for name in found where seen.insert(name).inserted { names.append(name) }
+                + skills(in: base.appendingPathComponent(".claude/skills"))).sorted { $0.name < $1.name }
+            for command in found where seen.insert(command.name).inserted { result.append(command) }
         }
-        return Array(names.prefix(limit))
+        return Array(result.prefix(limit))
     }
 
     private static func isUsable(_ name: String) -> Bool {
         !name.isEmpty && name.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" || $0 == ":" }
     }
 
-    private static func commands(in folder: URL) -> [String] {
+    private static func commands(in folder: URL) -> [CustomCommand] {
         let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         return files.filter { $0.hasSuffix(".md") }.map { String($0.dropLast(3)) }.filter(isUsable)
+            .map { CustomCommand(name: $0, overview: overview(of: folder.appendingPathComponent($0 + ".md"))) }
     }
 
-    private static func skills(in folder: URL) -> [String] {
+    private static func skills(in folder: URL) -> [CustomCommand] {
         let dirs = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        return dirs.filter { name in
-            isUsable(name) && FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).appendingPathComponent("SKILL.md").path)
+        return dirs.compactMap { name in
+            let file = folder.appendingPathComponent(name).appendingPathComponent("SKILL.md")
+            guard isUsable(name), FileManager.default.fileExists(atPath: file.path) else { return nil }
+            return CustomCommand(name: name, overview: overview(of: file))
         }
+    }
+
+    private static func overview(of file: URL) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? handle.close() }
+        let data = (try? handle.read(upToCount: headerBytes)) ?? Data()
+        return description(inHeaderOf: String(decoding: data, as: UTF8.self))
+    }
+
+    /// Pulls `description` out of the `---` header at the top of a command file. Handles a
+    /// value on the same line (quoted or not) and a block value on the indented lines below.
+    static func description(inHeaderOf text: String) -> String? {
+        var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        guard lines.first?.trimmingCharacters(in: .whitespaces) == "---" else { return nil }
+        lines.removeFirst()
+        guard let end = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "---" }) else { return nil }
+        let header = Array(lines[..<end])
+        guard let at = header.firstIndex(where: { $0.hasPrefix("description:") }) else { return nil }
+
+        var value = String(header[at].dropFirst("description:".count)).trimmingCharacters(in: .whitespaces)
+        if value.isEmpty || [">", "|", ">-", "|-", ">+", "|+"].contains(value) {
+            // A block: every following line that is indented (or blank) belongs to it.
+            let block = header[(at + 1)...].prefix { $0.isEmpty || $0.first == " " || $0.first == "\t" }
+            value = block.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
+        } else if value.count >= 2, let quote = value.first, quote == "\"" || quote == "'", value.last == quote {
+            value = String(value.dropFirst().dropLast())
+        }
+        value = value.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard !value.isEmpty else { return nil }
+        return value.count > overviewLimit ? String(value.prefix(overviewLimit - 1)) + "…" : value
     }
 }

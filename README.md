@@ -68,6 +68,8 @@ then closes.
 A pick types the slash command into Claude Code and presses Return, as if
 you had typed it. Things to know:
 
+- In the Mine ring, a panel beside the wheel shows what the selected command
+  says it does, read from the `description` in the header of its file.
 - If Claude is mid-turn the pick is queued, shown at the bottom right, and
   typed when the turn ends. Click the queued label to cancel it.
 - Clear asks for confirmation first.

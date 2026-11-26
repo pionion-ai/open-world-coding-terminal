@@ -650,8 +650,8 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
             return
         }
         dismissBanner()
-        let custom = CustomCommands.discover(project: model.folder, home: URL(fileURLWithPath: NSHomeDirectory()))
-        model.wheel = WheelModel(custom: custom, busy: !readyForCommand) { [weak self] item, outcome in
+        let custom = CustomCommands.discoverCommands(project: model.folder, home: URL(fileURLWithPath: NSHomeDirectory()))
+        model.wheel = WheelModel(commands: custom, busy: !readyForCommand) { [weak self] item, outcome in
             self?.perform(outcome, from: item)
         }
     }

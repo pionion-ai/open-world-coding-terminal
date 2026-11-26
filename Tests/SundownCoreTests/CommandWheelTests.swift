@@ -142,4 +142,41 @@ final class CommandWheelTests: XCTestCase {
         XCTAssertEqual(found.count, CustomCommands.limit)
         XCTAssertEqual(found.first, "c00")
     }
+
+    func testDescriptionFromHeader() {
+        XCTAssertEqual(CustomCommands.description(inHeaderOf: "---\nname: a\ndescription: Deploys the site\n---\nbody"), "Deploys the site")
+        XCTAssertEqual(CustomCommands.description(inHeaderOf: "---\ndescription: \"Quoted: with colon\"\n---\n"), "Quoted: with colon")
+        XCTAssertEqual(CustomCommands.description(inHeaderOf: "---\nname: g\ndescription: >\n  Use Gemini for\n  deep research.\n\n  Second part.\nmodel: x\n---\n"),
+                       "Use Gemini for deep research. Second part.")
+        XCTAssertEqual(CustomCommands.description(inHeaderOf: "---\ndescription:\n  On the next line\n---\n"), "On the next line")
+        XCTAssertNil(CustomCommands.description(inHeaderOf: "# No header\ndescription: in the body does not count"))
+        XCTAssertNil(CustomCommands.description(inHeaderOf: "---\nname: a\n---\nbody"))
+        XCTAssertNil(CustomCommands.description(inHeaderOf: "---\ndescription: never closed"))
+        XCTAssertNil(CustomCommands.description(inHeaderOf: ""))
+        let long = CustomCommands.description(inHeaderOf: "---\ndescription: " + String(repeating: "word ", count: 300) + "\n---\n")
+        XCTAssertEqual(long?.count, CustomCommands.overviewLimit)
+    }
+
+    func testDiscoverReadsOverviewsAndWheelCarriesThem() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("sd-cmds-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let commands = root.appendingPathComponent(".claude/commands"), skill = root.appendingPathComponent(".claude/skills/research")
+        try FileManager.default.createDirectory(at: commands, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: skill, withIntermediateDirectories: true)
+        try "---\ndescription: Ships it\n---\nsteps".write(to: commands.appendingPathComponent("deploy.md"), atomically: true, encoding: .utf8)
+        try "just text".write(to: commands.appendingPathComponent("plain.md"), atomically: true, encoding: .utf8)
+        try "---\nname: research\ndescription: >\n  Digs deep.\n---\n".write(to: skill.appendingPathComponent("SKILL.md"), atomically: true, encoding: .utf8)
+        let found = CustomCommands.discoverCommands(project: root, home: root.appendingPathComponent("none"))
+        XCTAssertEqual(found, [CustomCommand(name: "deploy", overview: "Ships it"), CustomCommand(name: "plain", overview: nil),
+                               CustomCommand(name: "research", overview: "Digs deep.")])
+
+        var wheel = CommandWheel(commands: found)
+        XCTAssertFalse(wheel.selectedItem.isCustom)
+        wheel.select(wheel.items.count - 1)
+        _ = wheel.activate()
+        XCTAssertTrue(wheel.selectedItem.isCustom)
+        XCTAssertEqual(wheel.selectedItem.overview, "Ships it")
+        wheel.rotate(1)
+        XCTAssertNil(wheel.selectedItem.overview)
+    }
 }
