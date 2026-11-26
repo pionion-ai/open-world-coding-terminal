@@ -63,6 +63,28 @@ enum Theme {
         .system(size: size, weight: .black, design: .default).italic()
     }
 
+    // The house faces, all shipped with macOS. Monospace is kept for what really is
+    // terminal text: commands, paths, keys and figures.
+
+    /// Tight poster capitals for names and titles.
+    static func poster(_ size: CGFloat) -> Font {
+        NSFont(name: "Futura-CondensedExtraBold", size: size) != nil ? .custom("Futura-CondensedExtraBold", fixedSize: size)
+                                                                     : .system(size: size, weight: .black)
+    }
+
+    /// Sentences: descriptions, advice, anything read rather than scanned.
+    static func prose(_ size: CGFloat, bold: Bool = false, italic: Bool = false) -> Font {
+        let name = "AvenirNext-" + (bold ? "DemiBold" : "Medium") + (italic ? "Italic" : "")
+        return NSFont(name: name, size: size) != nil ? .custom(name, fixedSize: size) : .system(size: size, weight: bold ? .semibold : .medium)
+    }
+
+    /// A hand-lettered accent, used sparingly: one phrase per screen at most.
+    static func script(_ size: CGFloat) -> Font {
+        NSFont(name: "BrushScriptMT", size: size) != nil ? .custom("BrushScriptMT", fixedSize: size) : .system(size: size, weight: .bold).italic()
+    }
+
+    static let ink = SwiftUI.Color(nsColor: NSColor(hex: 0x140B2E))
+
     static func mono(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
         .system(size: size, weight: weight, design: .monospaced)
     }

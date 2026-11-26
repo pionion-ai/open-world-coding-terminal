@@ -387,7 +387,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         if !wantsShell { arsenal.update { $0.sessionStarted(at: Date()) } }
         let view = installTerminal()
         model.ended = nil
-        if jobBandHeight != nil { layoutBand() }
+        layoutBand()
         model.state = SessionState()
         model.banner = nil
 
@@ -630,6 +630,8 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
 
     /// Keeps the bottom strip's height in step with its view (normal or compact) and the window's width.
     private func layoutBand() {
+        // The window reports a resize while it is still being set up, before the layout exists.
+        guard let jobBandHeight else { return }
         let height = model.hudVisible ? model.bandHeight : 0
         if jobBandHeight.constant != height { jobBandHeight.constant = height }
     }

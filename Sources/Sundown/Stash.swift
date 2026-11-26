@@ -968,32 +968,83 @@ struct TipChip: View {
     }
 }
 
-/// One line under the folder list on the start screen: a weapon to try today.
+/// A cut-paper shape with slanted ends, like a ticket torn off a roll.
+struct Slip: Shape {
+    var lean: CGFloat = 16
+
+    func path(in rect: CGRect) -> Path {
+        Path { p in
+            p.move(to: CGPoint(x: rect.minX + lean, y: rect.minY))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+            p.addLine(to: CGPoint(x: rect.maxX - lean, y: rect.maxY))
+            p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+            p.closeSubpath()
+        }
+    }
+}
+
+extension View {
+    /// The poster look: a flat fill, a heavy ink outline and a hard offset shadow, no glow.
+    func sticker<S: Shape>(_ shape: S, fill: Color, shadow: Color, depth: CGFloat = 4) -> some View {
+        background {
+            ZStack {
+                shape.fill(shadow).offset(x: depth, y: depth)
+                shape.fill(fill)
+                shape.stroke(Theme.ink, lineWidth: 2.5)
+            }
+        }
+    }
+}
+
+/// On the start screen: a paper slip from the informant, naming a weapon to try today.
 struct WeaponOfTheDay: View {
     var weapon: Weapon
     var asked: Bool
     var remind: () -> Void
+    @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            Emblem(symbol: weapon.symbol, color: weapon.weaponClass.color, size: 26)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("WEAPON OF THE DAY · \(weapon.name) · \(weapon.label)").font(Theme.mono(9.5, weight: .heavy)).tracking(1.2).foregroundStyle(Theme.yellow)
-                Text(weapon.useWhen).font(Theme.mono(10.5, weight: .medium)).foregroundStyle(Theme.text.opacity(0.85)).lineLimit(1)
+        HStack(spacing: 0) {
+            // The stub: what this slip is.
+            VStack(spacing: -3) {
+                Text("today's").font(Theme.script(19)).foregroundStyle(Theme.ink)
+                Text("WEAPON").font(Theme.poster(19)).foregroundStyle(Theme.ink)
             }
-            Spacer(minLength: 6)
+            .rotationEffect(.degrees(-5))
+            .frame(width: 104).frame(maxHeight: .infinity)
+            .background(Slip().fill(Theme.yellow))
+            .overlay(alignment: .trailing) {
+                // The tear line between stub and slip.
+                Slip(lean: 16).stroke(Theme.ink, style: StrokeStyle(lineWidth: 1.5, dash: [3, 4])).frame(width: 17).offset(x: 0).opacity(0.0)
+            }
+
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(alignment: .firstTextBaseline, spacing: 9) {
+                    Text(weapon.name).font(Theme.poster(25)).foregroundStyle(Theme.ink)
+                    Text(weapon.label).font(Theme.mono(12.5, weight: .heavy)).foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 6).padding(.vertical, 1.5).background(weapon.weaponClass.color.opacity(0.55))
+                }
+                Text(weapon.useWhen).font(Theme.prose(12.5, italic: true)).foregroundStyle(Theme.ink.opacity(0.85)).lineLimit(1)
+            }
+            .padding(.leading, 12)
+            Spacer(minLength: 10)
             Button(action: remind) {
-                Text(asked ? "✓ WILL TIP YOU" : "TIP ME NEXT SESSION").font(Theme.mono(9, weight: .heavy)).tracking(1)
-                    .foregroundStyle(asked ? Theme.teal : Theme.background)
-                    .padding(.horizontal, 9).padding(.vertical, 4)
-                    .background(Capsule().fill(asked ? Color.clear : Theme.teal))
-                    .overlay(Capsule().strokeBorder(Theme.teal, lineWidth: 1))
+                Text(asked ? "I'll tip you off" : "Tip me off next session")
+                    .font(Theme.prose(12, bold: true)).foregroundStyle(asked ? Theme.ink.opacity(0.7) : Theme.text)
+                    .padding(.horizontal, 16).frame(height: 30)
+                    .sticker(Slip(lean: 9), fill: asked ? Theme.text : (hovering ? Theme.pink : Theme.ink), shadow: asked ? .clear : Theme.pink, depth: hovering ? 1.5 : 3)
+                    .offset(x: hovering && !asked ? 1.5 : 0, y: hovering && !asked ? 1.5 : 0)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain).focusEffectDisabled().disabled(asked)
+            .onHover { hovering = $0 }
+            .padding(.trailing, 26)
         }
-        .padding(.horizontal, 12).padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.background.opacity(0.8)))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.yellow.opacity(0.5), lineWidth: 1))
+        .frame(height: 58)
+        .sticker(Slip(), fill: Theme.text, shadow: Theme.pink, depth: 5)
+        .rotationEffect(.degrees(-1.2))
+        .animation(.easeOut(duration: 0.1), value: hovering)
         .accessibilityElement(children: .combine)
+        .accessibilityLabel("Today's weapon: \(weapon.name), \(weapon.label). \(weapon.useWhen)")
     }
 }
