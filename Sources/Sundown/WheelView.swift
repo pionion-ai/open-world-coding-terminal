@@ -15,8 +15,8 @@ final class WheelModel: ObservableObject {
         self.onOutcome = onOutcome
     }
 
-    init(commands: [CustomCommand], busy: Bool, onOutcome: @escaping (WheelItem, WheelItem.Outcome) -> Void) {
-        self.wheel = CommandWheel(commands: commands)
+    init(commands: [CustomCommand], pins: [Weapon] = [], busy: Bool, onOutcome: @escaping (WheelItem, WheelItem.Outcome) -> Void) {
+        self.wheel = CommandWheel(commands: commands, pins: pins)
         self.busy = busy
         self.onOutcome = onOutcome
     }
@@ -111,6 +111,8 @@ struct WheelView: View {
                 .transition(.scale(scale: 0.86).combined(with: .opacity))
                 Text("←→ TURN     ⏎ PICK     ESC BACK").font(Theme.mono(10, weight: .bold)).tracking(1)
                     .foregroundStyle(Theme.text.opacity(0.6))
+                Text("MORE IN THE STASH  ·  ⌘J").font(Theme.mono(9, weight: .bold)).tracking(2)
+                    .foregroundStyle(Theme.yellow.opacity(0.8))
             }
             .animation(.spring(duration: 0.28), value: wheel.depth)
             // What the selected command of your own says it does, beside the wheel.

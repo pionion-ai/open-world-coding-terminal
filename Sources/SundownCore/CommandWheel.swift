@@ -8,6 +8,10 @@ public enum SlashCommand {
         "exit", "export", "fast", "feedback", "help", "hooks", "ide", "login", "logout", "mcp", "memory", "model",
         "output-style", "permissions", "plugin", "quit", "release-notes", "rename", "resume", "rewind", "status",
         "statusline", "tasks", "terminal-setup", "theme", "todos", "usage", "vim",
+        // Checked in Claude Code 2.1.332's command table: these also run without starting a turn.
+        "advisor", "background", "bg", "branch", "btw", "checkpoint", "color", "copy", "diff", "focus", "fork",
+        "goal", "keybindings", "plan", "powerup", "recap", "sandbox", "skills", "stats", "subtask", "teleport",
+        "tp", "tui", "undo", "voice",
     ]
 
     /// True when a "prompt" was injected by Claude Code itself (a helper agent handing back
@@ -36,6 +40,8 @@ public struct WheelItem: Equatable, Sendable {
         case type(String)
         /// Send these raw key bytes (no Return).
         case keys(String)
+        /// Fire a weapon from the Stash's catalogue, by id, under the Stash's rules.
+        case weapon(String)
         /// Close the wheel and do nothing.
         case dismiss
     }
@@ -75,7 +81,8 @@ public struct CommandWheel: Equatable, Sendable {
         self.init(commands: custom.map { CustomCommand(name: $0) })
     }
 
-    public init(commands custom: [CustomCommand]) {
+    /// `pins` are the weapons pinned in the Stash; they lead the YOURS ring.
+    public init(commands custom: [CustomCommand], pins: [Weapon] = []) {
         func command(_ title: String, _ hint: String, _ text: String) -> WheelItem {
             WheelItem(title, hint, .fire(.type(text)))
         }
@@ -95,7 +102,10 @@ public struct CommandWheel: Equatable, Sendable {
                 command("MAX", "Maximum thinking", "/effort max"),
             ], initial: 1)),
             WheelItem("MODE", "Cycle permission mode", .fire(.keys("\u{1B}[Z"))),
-            command("COMPACT", "Summarise to free up context", "/compact"),
+            WheelItem("COMPACT", "Summarise to free up context", .ring([
+                WheelItem("KEEP IT", "Close without compacting", .fire(.dismiss)),
+                command("COMPACT IT", "Summarise the conversation", "/compact"),
+            ], initial: 0)),
             WheelItem("CLEAR", "Forget this conversation", .ring([
                 WheelItem("KEEP IT", "Close without clearing", .fire(.dismiss)),
                 command("CLEAR IT", "Discard the conversation", "/clear"),
@@ -103,10 +113,13 @@ public struct CommandWheel: Equatable, Sendable {
             command("RESUME", "Pick a past conversation", "/resume"),
             command("CONTEXT", "Show what fills the context", "/context"),
         ]
-        if !custom.isEmpty {
-            root.append(WheelItem("MINE", "Your own commands", .ring(
-                custom.map { WheelItem("/\($0.name)", "Run /\($0.name)", .fire(.type("/\($0.name)")), overview: $0.overview, isCustom: true) },
-                initial: 0)))
+        let pinned = pins.map { WheelItem($0.name, $0.label, .fire(.weapon($0.id)), overview: $0.summary, isCustom: true) }
+        let mine = custom.prefix(max(0, CustomCommands.limit - pinned.count)).map {
+            WheelItem("/\($0.name)", "Run /\($0.name)", .fire(.type("/\($0.name)")), overview: $0.overview, isCustom: true)
+        }
+        if !pinned.isEmpty || !mine.isEmpty {
+            root.append(WheelItem("YOURS", pinned.isEmpty ? "Your own commands" : "Pinned weapons and your commands",
+                                  .ring(pinned + mine, initial: 0)))
         }
         rings = [root]
     }
@@ -161,10 +174,13 @@ public struct CustomCommand: Equatable, Sendable {
     public var name: String
     /// The `description` from the command file's header, if it has one.
     public var overview: String?
+    /// The file's header has an `argument-hint`, so the command expects words after it.
+    public var takesWords: Bool
 
-    public init(name: String, overview: String? = nil) {
+    public init(name: String, overview: String? = nil, takesWords: Bool = false) {
         self.name = name
         self.overview = overview
+        self.takesWords = takesWords
     }
 }
 
@@ -179,7 +195,8 @@ public enum CustomCommands {
         discoverCommands(project: project, home: home).map(\.name)
     }
 
-    public static func discoverCommands(project: URL, home: URL) -> [CustomCommand] {
+    /// `limit` nil returns every command found; the wheel passes its ring size.
+    public static func discoverCommands(project: URL, home: URL, limit: Int? = CustomCommands.limit) -> [CustomCommand] {
         var seen = Set<String>()
         var result: [CustomCommand] = []
         for base in [project, home] {
@@ -187,7 +204,7 @@ public enum CustomCommands {
                 + skills(in: base.appendingPathComponent(".claude/skills"))).sorted { $0.name < $1.name }
             for command in found where seen.insert(command.name).inserted { result.append(command) }
         }
-        return Array(result.prefix(limit))
+        return limit.map { Array(result.prefix($0)) } ?? result
     }
 
     private static func isUsable(_ name: String) -> Bool {
@@ -197,7 +214,7 @@ public enum CustomCommands {
     private static func commands(in folder: URL) -> [CustomCommand] {
         let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         return files.filter { $0.hasSuffix(".md") }.map { String($0.dropLast(3)) }.filter(isUsable)
-            .map { CustomCommand(name: $0, overview: overview(of: folder.appendingPathComponent($0 + ".md"))) }
+            .map { command(named: $0, file: folder.appendingPathComponent($0 + ".md")) }
     }
 
     private static func skills(in folder: URL) -> [CustomCommand] {
@@ -205,15 +222,26 @@ public enum CustomCommands {
         return dirs.compactMap { name in
             let file = folder.appendingPathComponent(name).appendingPathComponent("SKILL.md")
             guard isUsable(name), FileManager.default.fileExists(atPath: file.path) else { return nil }
-            return CustomCommand(name: name, overview: overview(of: file))
+            return command(named: name, file: file)
         }
     }
 
-    private static func overview(of file: URL) -> String? {
-        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+    private static func command(named name: String, file: URL) -> CustomCommand {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return CustomCommand(name: name) }
         defer { try? handle.close() }
-        let data = (try? handle.read(upToCount: headerBytes)) ?? Data()
-        return description(inHeaderOf: String(decoding: data, as: UTF8.self))
+        let text = String(decoding: (try? handle.read(upToCount: headerBytes)) ?? Data(), as: UTF8.self)
+        return CustomCommand(name: name, overview: description(inHeaderOf: text), takesWords: hasArgumentHint(inHeaderOf: text))
+    }
+
+    /// True when the `---` header at the top of a command file has a non-empty `argument-hint`.
+    static func hasArgumentHint(inHeaderOf text: String) -> Bool {
+        var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        guard lines.first?.trimmingCharacters(in: .whitespaces) == "---" else { return false }
+        lines.removeFirst()
+        guard let end = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "---" }) else { return false }
+        return lines[..<end].contains { line in
+            line.hasPrefix("argument-hint:") && !line.dropFirst("argument-hint:".count).allSatisfy { $0.isWhitespace || $0 == "\"" || $0 == "'" }
+        }
     }
 
     /// Pulls `description` out of the `---` header at the top of a command file. Handles a

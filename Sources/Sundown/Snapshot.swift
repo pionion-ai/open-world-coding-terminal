@@ -97,7 +97,7 @@ enum Snapshot {
         let over = SessionModel(folder: working.folder)
         over.state = working.state
         over.ended = .exited(0)
-        save(ZStack { window(over, width: 1000, height: 640); GameOverView(stats: GameOverStats(seconds: 2541, turns: 9, toolCalls: 143, filesEdited: 12, helpers: 3, costUSD: 4.87)).padding(.top, TitleBand.height).padding(.bottom, JobBand.height) }
+        save(ZStack { window(over, width: 1000, height: 640); GameOverView(stats: GameOverStats(seconds: 2541, turns: 9, toolCalls: 143, filesEdited: 12, helpers: 3, costUSD: 4.87), insights: true).padding(.top, TitleBand.height).padding(.bottom, JobBand.height) }
             .frame(width: 1000, height: 640), "game-over", in: folder)
 
         let wheelRoot = WheelModel(custom: ["deploy", "sdd-plan"], busy: false) { _, _ in }
@@ -141,10 +141,68 @@ enum Snapshot {
                 save(SplashView(slides: slides, fixedTime: time).frame(width: 1240, height: 760), name, in: folder)
             }
         }
+        // The Stash, at three widths, with sample progress kept in memory.
+        let weapons = Arsenal.weapons(custom: ["deploy", "sdd-plan", "gemini-research"].map { CustomCommand(name: $0, overview: "Your own command.") })
+        var sample = ArsenalProgress()
+        for (id, uses) in [("rewind", 6), ("branch", 1), ("resume", 21), ("context", 3), ("diff", 5), ("usage", 2), ("model", 9), ("effort", 4),
+                           ("plan", 1), ("key-shift-tab", 12), ("tasks", 1), ("copy", 2), ("key-ctrl-o", 1)] {
+            for _ in 0..<uses { sample.recordUse(id, in: weapons) }
+        }
+        sample.markRead("clear", in: weapons)
+        _ = sample.togglePin("rewind"); _ = sample.togglePin("context"); _ = sample.togglePin("diff")
+        sample.remember(tip: "compact", text: TipRule.compact.text, at: now)
+        let store = ArsenalStore(file: nil, progress: sample)
+        func stash(showing: String, confirm: Bool = false, query: String = "", busy: Bool = false) -> StashModel {
+            let model = StashModel(weapons: weapons, store: store, busy: busy, readOnly: nil, showing: showing, confirm: confirm,
+                                   onFire: { _, _ in }, onClose: {})
+            model.flat = true
+            if !query.isEmpty { model.query = query; model.index = 0 }
+            return model
+        }
+        func stashWindow(_ model: StashModel, width: CGFloat, height: CGFloat, name: String) {
+            let host = SessionModel(folder: working.folder)
+            host.state = working.state
+            host.windowWidth = width
+            host.weapons = weapons
+            save(ZStack { window(host, width: width, height: height); StashView(model: model).padding(.top, TitleBand.height) }
+                .frame(width: width, height: height), name, in: folder)
+        }
+        stashWindow(stash(showing: "rewind"), width: 1240, height: 760, name: "stash-getaway")
+        stashWindow(stash(showing: "btw"), width: 1240, height: 760, name: "stash-recon-hidden")
+        stashWindow(stash(showing: "deep-research"), width: 1240, height: 760, name: "stash-heavy")
+        stashWindow(stash(showing: "clear", confirm: true), width: 1240, height: 760, name: "stash-confirm")
+        stashWindow(stash(showing: "rewind", query: "undo", busy: true), width: 1240, height: 760, name: "stash-search")
+        stashWindow(stash(showing: "rewind", query: "rewnd"), width: 1240, height: 760, name: "stash-no-match")
+        stashWindow(stash(showing: "key-ctrl-b"), width: 800, height: 600, name: "stash-medium")
+        stashWindow(stash(showing: "diff"), width: 560, height: 420, name: "stash-narrow")
+        stashWindow(stash(showing: "trick-bang"), width: 1240, height: 760, name: "stash-tricks")
+
+        // Tip-off, acquired line and a queued pick in the bottom strip.
+        let tipped = SessionModel(folder: working.folder)
+        tipped.state = working.state
+        tipped.weapons = weapons
+        tipped.tip = ActiveTip(rule: .compact, weaponID: "compact", text: TipRule.compact.text, short: "COMPACT", action: .review)
+        save(window(tipped, width: 1000, height: 260), "tip-off", in: folder)
+        tipped.windowWidth = 640
+        tipped.columns = 80
+        save(window(tipped, width: 640, height: 260), "tip-off-narrow", in: folder)
+        let gained = SessionModel(folder: working.folder)
+        gained.state = working.state
+        gained.weapons = weapons
+        gained.acquired = ("WEAPON ACQUIRED · REWIND · NEXT TIME ESC ESC", "rewind")
+        gained.queued = "/context"
+        gained.queuedNote = "when the prompt is empty"
+        save(window(gained, width: 1000, height: 260), "acquired", in: folder)
+        save(HStack(spacing: 0) { ForEach(Weapon.Class.allCases, id: \.self) { c in
+            VStack(spacing: 6) { ForEach(weapons.filter { $0.weaponClass == c }.prefix(9)) { w in
+                HStack(spacing: 6) { Emblem(symbol: w.symbol, color: c.color, size: 30); Text(w.name).font(Theme.mono(8)).foregroundStyle(Theme.text).frame(width: 90, alignment: .leading) }
+            } }.frame(maxHeight: .infinity, alignment: .top).padding(6)
+        } }.frame(height: 360).background(Theme.background), "emblems", in: folder)
+
         let recents = [working.folder, URL(fileURLWithPath: NSHomeDirectory() + "/Projects/website")]
         let listed = ChooserState()
         listed.recents = recents
-        save(ChooserView(state: listed, pick: { _, _ in }, browse: {}, introID: ObjectIdentifier(silent))
+        save(ChooserView(state: listed, pick: { _, _ in }, browse: {}, introID: ObjectIdentifier(silent), arsenal: store, day: 3)
             .frame(width: 820, height: 500), "chooser", in: folder)
 
         let picked = ChooserState()

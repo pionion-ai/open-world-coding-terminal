@@ -1,4 +1,5 @@
 import SwiftUI
+import SundownCore
 
 /// What the start window is showing: the folder list, or the Loadout for a chosen folder.
 final class ChooserState: ObservableObject {
@@ -21,6 +22,9 @@ struct ChooserView: View {
     var browse: () -> Void
     @ObservedObject private var gate = IntroGate.shared
     let introID: ObjectIdentifier
+    @ObservedObject var arsenal = ArsenalStore.shared
+    /// Day number, so the featured weapon stays the same all day.
+    var day = Int(Date().timeIntervalSince1970 / 86400)
 
     var body: some View {
         ZStack {
@@ -73,6 +77,15 @@ struct ChooserView: View {
                     .font(Theme.mono(9.5, weight: .bold)).tracking(1.5).foregroundStyle(Theme.text.opacity(0.55))
             }
             Spacer(minLength: 0)
+            if !Prefs.stashPlain, let weapon = Arsenal.weaponOfTheDay(in: Arsenal.catalogue, progress: arsenal.progress, day: day) {
+                WeaponOfTheDay(weapon: weapon, asked: arsenal.progress.tipNext == weapon.id,
+                               remind: { arsenal.update { $0.tipNext = weapon.id } })
+                    .frame(width: 560).padding(.bottom, arsenal.progress.insightsDue(now: Date()) ? 0 : 14)
+            }
+            if arsenal.progress.insightsDue(now: Date()) {
+                Text("◆ INSIDE INFO   Try /insights in your next session: a report on how you work with Claude.")
+                    .font(Theme.mono(10, weight: .bold)).foregroundStyle(Theme.yellow).padding(.bottom, 12)
+            }
         }
     }
 }

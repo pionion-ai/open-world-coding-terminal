@@ -42,6 +42,9 @@ art Art/assets/intro-card.png hero
 art Art/assets/splash-crew.png crew
 art Art/assets/splash-locals.png locals
 art Art/assets/splash-athlete.png athlete
+for class in getaway crew recon heavy hustle keys yours tricks; do
+    art "Art/assets/stash-$class.png" "stash-$class"
+done
 
 codesign --force --sign - "$APP/Contents/MacOS/sundown-hook"
 codesign --force --sign - "$APP"

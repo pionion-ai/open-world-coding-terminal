@@ -18,7 +18,9 @@ final class SessionModel: ObservableObject {
     @Published var phoneMinimized = false
     static let waitingLimit = 20
     /// The phone stays out of the way of the menus and when the HUD is hidden.
-    var phoneShown: Bool { phone != nil && hudVisible && menu == nil && wheel == nil && !radioOpen && gameOver == nil }
+    var phoneShown: Bool { phone != nil && hudVisible && !overlayOpen && gameOver == nil }
+    /// One of the full-window menus is open.
+    var overlayOpen: Bool { menu != nil || wheel != nil || radioOpen || stash != nil }
     @Published var wipeout: Wipeout?
     @Published var gameOver: GameOverStats?
     /// Whether the user wants the intel sidebar; it still hides in narrow windows.
@@ -38,6 +40,20 @@ final class SessionModel: ObservableObject {
     @Published var radioOpen = false
     /// A wheel pick waiting for Claude to finish its turn, as shown to the user.
     @Published var queued: String?
+    /// What the queued pick is waiting for, when it is not simply the end of the turn.
+    @Published var queuedNote: String?
+    /// The Stash, when it is open over this window.
+    @Published var stash: StashModel?
+    /// The tip-off showing in the bottom strip.
+    @Published var tip: ActiveTip?
+    /// "Weapon acquired" line showing in the bottom strip, with the weapon it is for.
+    @Published var acquired: (text: String, weaponID: String)?
+    /// A short refusal ("Works while Claude is running something") shown in the bottom strip.
+    @Published var notice: String?
+    /// The weapons this session's Stash and tips know, with the user's own commands.
+    @Published var weapons: [Weapon] = Arsenal.catalogue
+    /// The Game Over card should mention /insights.
+    @Published var insightsNudge = false
     /// The mascot hops until this moment, to acknowledge a wheel pick.
     @Published var hopUntil: Date?
     let folder: URL

@@ -40,7 +40,7 @@ final class CommandWheelTests: XCTestCase {
     func testRootRing() {
         let wheel = CommandWheel(custom: [])
         XCTAssertEqual(wheel.items.map(\.title), ["MODEL", "EFFORT", "MODE", "COMPACT", "CLEAR", "RESUME", "CONTEXT"])
-        XCTAssertEqual(CommandWheel(custom: ["deploy"]).items.last?.title, "MINE")
+        XCTAssertEqual(CommandWheel(custom: ["deploy"]).items.last?.title, "YOURS")
         XCTAssertEqual(wheel.depth, 1)
     }
 

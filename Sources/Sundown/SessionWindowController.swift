@@ -12,6 +12,17 @@ final class PassthroughHostingView<Content: View>: NSHostingView<Content> {
     override func hitTest(_ point: NSPoint) -> NSView? { takesClicks() ? super.hitTest(point) : nil }
 }
 
+/// A terminal that reports what is sent to the process, so the window can follow the prompt line.
+final class TrackingTerminalView: LocalProcessTerminalView {
+    var onInput: (([UInt8]) -> Void)?
+
+    override func send(source: TerminalView, data: ArraySlice<UInt8>) {
+        let bytes = Array(data)
+        if Thread.isMainThread { onInput?(bytes) } else { DispatchQueue.main.async { [weak self] in self?.onInput?(bytes) } }
+        super.send(source: source, data: data)
+    }
+}
+
 /// One Sundown window: a terminal between two HUD bands, running one Claude Code session.
 final class SessionWindowController: NSWindowController, NSWindowDelegate, LocalProcessTerminalViewDelegate {
     private static var counter = 0
@@ -41,6 +52,34 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
     private var bannerTimer: Timer?
     private let socketPath: String
     var onClose: ((SessionWindowController) -> Void)?
+
+    // The Stash, tips and firing.
+    private let arsenal = ArsenalStore.shared
+    private var inputLine = InputLine()
+    private var queuedWeapon: Weapon?
+    private var queueTimer: Timer?
+    /// The weapon the app itself just sent, so its first use can be celebrated.
+    private var pendingAppFire: String?
+    private var lastUse: (id: String, at: Date)?
+    private var lastAcquired = Date.distantPast
+    private var acquiredTimer: Timer?
+    private var noticeTimer: Timer?
+    /// After a fire, a still-held Return must not repeat into Claude.
+    private var swallowReturnRepeats = false
+    private var tipEngine = TipEngine()
+    private var tipTimer: Timer?
+    private var tipExpires: Date?
+    private var tipGraceUntil = Date.distantPast
+    /// Short-lived facts tips react to (a prompt that began "undo"), each with its expiry.
+    private var moments: [String: Date] = [:]
+    private var shellStartedAt: Date?
+    private var editedAtTurnStart = 0
+    private var editedThisTurn = 0
+    private var promptRun = PromptRun()
+    private var resignedAt: Date?
+    private var sessionStartedAt = Date()
+    static let tipDuration: TimeInterval = 12
+    static let awayTime: TimeInterval = 30 * 60
 
     /// `remember` is false for tabs, so a quick shell tab does not become the folder's saved loadout.
     init(folder: URL, loadout: Loadout, store: LoadoutStore, remember: Bool = true) {
@@ -81,6 +120,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
             guard let self, !self.model.state.blips.isEmpty else { return }
             self.model.state.prune(now: Date())
         }
+        tipTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
     }
 
     @available(*, unavailable)
@@ -115,11 +155,15 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
                                                  openWheel: { [weak self] in self?.toggleWheel(nil) },
                                                  openLoadout: { [weak self] in self?.toggleLoadout(nil) },
                                                  openRadio: { [weak self] in self?.toggleRadio(nil) },
-                                                 toggleIntel: { [weak self] in self?.toggleIntel(nil) }))
+                                                 toggleIntel: { [weak self] in self?.toggleIntel(nil) },
+                                                 openStash: { [weak self] in self?.toggleStash(nil) },
+                                                 acceptTip: { [weak self] in self?.acceptTip() },
+                                                 dismissTip: { [weak self] in self?.leaveTip(dismissed: true) },
+                                                 muteTip: { [weak self] in self?.muteTip() }))
         let intel = NSHostingView(rootView: IntelView(model: model))
         let radioLine = NSHostingView(rootView: RadioLine(openDial: { [weak self] in self?.toggleRadio(nil) }))
         let overlay = PassthroughHostingView(rootView: OverlayView(model: model))
-        overlay.takesClicks = { [weak self] in self?.model.menu != nil || self?.model.wheel != nil || self?.model.radioOpen == true }
+        overlay.takesClicks = { [weak self] in self?.model.overlayOpen == true }
         jobBand = job
         terminalHost.wantsLayer = true
         terminalHost.layer?.backgroundColor = NSColor(hex: Theme.backgroundHex, alpha: Theme.terminalBackgroundOpacity).cgColor
@@ -236,7 +280,11 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
     private func installTerminal() -> LocalProcessTerminalView {
         if model.ended == nil { terminal?.terminate() }
         terminal?.removeFromSuperview()
-        let view = LocalProcessTerminalView(frame: terminalHost.bounds)
+        let view = TrackingTerminalView(frame: terminalHost.bounds)
+        view.onInput = { [weak self, weak view] bytes in
+            guard let self, let view, view === self.terminal else { return }
+            self.typed(bytes)
+        }
         // Called on the I/O thread for each batch of output; the fade itself runs on the main thread.
         view.setProcessOutputHandler { [weak self] in
             DispatchQueue.main.async { self?.softenOutput() }
@@ -300,6 +348,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         let listener = EventListener(socketPath: socketPath) { [weak self] line in
             guard let self else { return }
             self.handleWorld(WorldParser.parse(line: line))
+            if let prompt = EventParser.prompt(line: line) { self.promptSubmitted(prompt) }
             if let event = EventParser.parse(line: line) { self.handle(event) }
         }
         do {
@@ -324,6 +373,17 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         model.wipeout = nil
         model.gameOver = nil
         model.wheel = nil
+        model.stash = nil
+        model.tip = nil
+        model.insightsNudge = false
+        inputLine = InputLine()
+        tipEngine = TipEngine()
+        moments = [:]
+        promptRun = PromptRun()
+        shellStartedAt = nil
+        sessionStartedAt = Date()
+        refreshWeapons()
+        if !wantsShell { arsenal.update { $0.sessionStarted(at: Date()) } }
         let view = installTerminal()
         model.ended = nil
         model.state = SessionState()
@@ -404,16 +464,24 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
 
     private func handle(_ event: SessionEvent) {
         let before = model.state
+        switch event {
+        case .toolStarted(kind: let kind, name: _, target: _): shellStartedAt = kind == .shell ? Date() : nil
+        case .toolFinished, .turnFailed: shellStartedAt = nil
+        case .promptSubmitted: editedAtTurnStart = model.world.filesEdited
+        case .turnFinished:
+            shellStartedAt = nil
+            editedThisTurn = model.world.filesEdited - editedAtTurnStart
+            moments["edited"] = Date().addingTimeInterval(60)
+        case .sessionStart: inputLine.clear()
+        default: break
+        }
         model.state.apply(event, now: Date())
         let after = model.state
 
         if after.bannerID != before.bannerID, let turn = after.lastTurn {
             showBanner(turn)
         }
-        if after.phase == .idle, let queued = queuedOutcome {
-            cancelQueued()
-            send(queued)
-        }
+        if after.phase == .idle { flushQueue() }
         if after.phase == .waitingOnUser, before.phase != .waitingOnUser {
             Attention.request(message: after.job, folder: model.folder.lastPathComponent)
         }
@@ -582,6 +650,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
     private func openMenu(_ mode: LoadoutMenu.Mode) {
         dismissBanner()
         model.wheel = nil
+        model.stash = nil
         model.radioOpen = false
         model.menu = LoadoutMenuModel(mode: mode, loadout: loadout, folder: model.folder) { [weak self] action, menu in
             self?.perform(action, menu: menu)
@@ -595,11 +664,30 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
 
     /// Keys go to the open menu instead of the terminal. Returns true when the key was used.
     func handleMenuKey(_ event: NSEvent) -> Bool {
+        let isReturn = event.keyCode == 36 || event.keyCode == 76
+        if isReturn && event.isARepeat && swallowReturnRepeats { return true }
+        if !event.isARepeat { swallowReturnRepeats = false }
         if model.radioOpen {
             return RadioModel.shared.handle(event) { [weak self] in self?.closeRadio() }
         }
         if let wheel = model.wheel { return wheel.handle(event) }
-        return model.menu?.handle(event) ?? false
+        if let stash = model.stash { return stash.handle(event) }
+        if let menu = model.menu { return menu.handle(event) }
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if flags == .command {
+            if isReturn {
+                if model.tip != nil {
+                    acceptTip()
+                    return true
+                }
+                // A tip that left a moment ago: the key was meant for it, not for Claude.
+                return Date() < tipGraceUntil
+            }
+            if let digit = Int(event.charactersIgnoringModifiers ?? ""), (1...Arsenal.pinLimit).contains(digit) {
+                return firePin(digit)
+            }
+        }
+        return false
     }
 
     // MARK: Radio
@@ -621,6 +709,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         dismissBanner()
         model.wheel = nil
         model.menu = nil
+        model.stash = nil
         RadioModel.shared.start()
         model.radioOpen = true
     }
@@ -645,13 +734,16 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         }
         // Slash commands mean nothing to a plain shell or an exited session.
         model.radioOpen = false
+        model.stash = nil
         guard model.ended == nil, !model.plainShell, model.menu == nil else {
             NSSound.beep()
             return
         }
         dismissBanner()
         let custom = CustomCommands.discoverCommands(project: model.folder, home: URL(fileURLWithPath: NSHomeDirectory()))
-        model.wheel = WheelModel(commands: custom, busy: !readyForCommand) { [weak self] item, outcome in
+        refreshWeapons()
+        let pins = arsenal.progress.pins.compactMap { id in model.weapons.first { $0.id == id && $0.available } }
+        model.wheel = WheelModel(commands: custom, pins: pins, busy: !readyForCommand) { [weak self] item, outcome in
             self?.perform(outcome, from: item)
         }
     }
@@ -664,25 +756,69 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
     private func perform(_ outcome: WheelItem.Outcome, from item: WheelItem) {
         closeWheel()
         guard outcome != .dismiss else { return }
+        swallowReturnRepeats = true
+        if case .weapon(let id) = outcome {
+            if let weapon = model.weapons.first(where: { $0.id == id }) { fire(weapon) }
+            return
+        }
         model.hopUntil = Date().addingTimeInterval(1.1)
-        if readyForCommand {
+        // Never type into a prompt that already has text: the pick waits for it to empty.
+        if readyForCommand && inputLine.isEmpty {
             send(outcome)
         } else {
+            cancelQueued()
             queuedOutcome = outcome
             if case .type(let text) = outcome { model.queued = text } else { model.queued = item.title }
+            if readyForCommand { waitForEmptyPrompt() }
         }
     }
 
     private func cancelQueued() {
         queuedOutcome = nil
+        queuedWeapon = nil
+        queueTimer?.invalidate()
         model.queued = nil
+        model.queuedNote = nil
+    }
+
+    /// A pick held back only by text in the prompt is dropped after a minute.
+    private func waitForEmptyPrompt() {
+        model.queuedNote = "when the prompt is empty"
+        queueTimer?.invalidate()
+        queueTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: false) { [weak self] _ in
+            guard let self, let label = self.model.queued else { return }
+            self.cancelQueued()
+            self.showNotice("Dropped \(label): the prompt still had text")
+        }
+    }
+
+    /// Sends whatever is queued if its conditions now hold.
+    private func flushQueue() {
+        let promptEmpty = inputLine.isEmpty
+        if let weapon = queuedWeapon {
+            switch Arsenal.decide(weapon, busy: !readyForCommand, promptEmpty: promptEmpty, confirmed: false) {
+            case .fire:
+                cancelQueued()
+                sendWeapon(weapon)
+            case .queue(let why) where why.contains("prompt") && model.queuedNote == nil:
+                waitForEmptyPrompt()
+            default: break
+            }
+        } else if let outcome = queuedOutcome, readyForCommand {
+            if promptEmpty {
+                cancelQueued()
+                send(outcome)
+            } else if model.queuedNote == nil {
+                waitForEmptyPrompt()
+            }
+        }
     }
 
     /// Types a wheel pick into Claude Code, as if the user had typed it.
     private func send(_ outcome: WheelItem.Outcome) {
         guard model.ended == nil, let terminal else { return }
         switch outcome {
-        case .dismiss:
+        case .dismiss, .weapon:
             break
         case .keys(let keys):
             terminal.send(txt: keys)
@@ -695,6 +831,247 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
                 terminal.send(txt: "\r")
             }
         }
+    }
+
+    // MARK: Stash
+
+    private func refreshWeapons() {
+        let custom = CustomCommands.discoverCommands(project: model.folder, home: URL(fileURLWithPath: NSHomeDirectory()), limit: nil)
+        model.weapons = Arsenal.weapons(custom: custom)
+    }
+
+    @objc func toggleStash(_ sender: Any?) {
+        if model.stash != nil { closeStash() } else { openStash(showing: nil, confirm: false) }
+    }
+
+    /// Menu: Recent Tip-offs. Opens the Stash on that weapon's card.
+    @objc func showWeapon(_ sender: NSMenuItem) {
+        openStash(showing: sender.representedObject as? String, confirm: false)
+    }
+
+    /// Menu: Pinned Weapons.
+    @objc func firePinned(_ sender: NSMenuItem) { _ = firePin(sender.tag) }
+
+    private func firePin(_ number: Int) -> Bool {
+        let pins = arsenal.progress.pins
+        guard pins.indices.contains(number - 1), let weapon = model.weapons.first(where: { $0.id == pins[number - 1] }) else { return false }
+        fire(weapon)
+        return true
+    }
+
+    private func openStash(showing: String?, confirm: Bool) {
+        dismissBanner()
+        model.wheel = nil
+        model.menu = nil
+        model.radioOpen = false
+        refreshWeapons()
+        let reason = model.plainShell ? "Plain shell: browse only" : model.ended != nil ? "Session ended: browse only" : nil
+        model.stash = StashModel(weapons: model.weapons, store: arsenal, busy: !readyForCommand, readOnly: reason,
+                                 showing: showing, confirm: confirm,
+                                 onFire: { [weak self] weapon, confirmed in self?.fire(weapon, confirmed: confirmed) },
+                                 onClose: { [weak self] in self?.closeStash() })
+    }
+
+    private func closeStash() {
+        guard model.stash != nil else { return }
+        model.stash = nil
+        window?.makeFirstResponder(terminal)
+    }
+
+    /// The one way a weapon is fired, whether from the Stash, a pin, the wheel, the menu or a tip.
+    func fire(_ weapon: Weapon, confirmed: Bool = false) {
+        swallowReturnRepeats = true
+        guard model.ended == nil, !model.plainShell else {
+            NSSound.beep()
+            return
+        }
+        switch Arsenal.decide(weapon, busy: !readyForCommand, promptEmpty: inputLine.isEmpty, confirmed: confirmed) {
+        case .fire:
+            closeStash()
+            model.hopUntil = Date().addingTimeInterval(1.1)
+            sendWeapon(weapon)
+        case .queue(let why):
+            closeStash()
+            cancelQueued()
+            queuedWeapon = weapon
+            model.queued = weapon.label
+            if why.contains("prompt") { waitForEmptyPrompt() }
+        case .confirm:
+            if let stash = model.stash { stash.askConfirm(weapon) } else { openStash(showing: weapon.id, confirm: true) }
+        case .refuse(let why):
+            if let stash = model.stash { stash.message = why } else { showNotice("\(weapon.name): \(why)") }
+        }
+    }
+
+    private func sendWeapon(_ weapon: Weapon) {
+        guard model.ended == nil, let terminal else { return }
+        pendingAppFire = weapon.id
+        switch weapon.fire {
+        case .keys(let keys):
+            terminal.send(txt: keys)
+        case .type:
+            guard let typed = Arsenal.typedText(weapon) else { return }
+            if typed.pressReturn { send(.type(typed.text)) } else { terminal.send(txt: typed.text) }
+        case .note:
+            break
+        }
+    }
+
+    /// Everything sent to Claude passes through here, typed by the person or by the app.
+    private func typed(_ bytes: [UInt8]) {
+        guard !model.plainShell, model.ended == nil else { return }
+        for event in inputLine.feed(bytes) {
+            switch event {
+            case .submitted(let line):
+                if let weapon = Arsenal.resolve(line: line, in: model.weapons) { noteUse(weapon) }
+            case .key(let id):
+                // Esc Esc opens the rewind menu only when Claude is idle; mid-turn it interrupts.
+                if id == "rewind" && !readyForCommand { continue }
+                if let weapon = model.weapons.first(where: { $0.id == id }) { noteUse(weapon) }
+            }
+        }
+        if inputLine.isEmpty && (queuedWeapon != nil || queuedOutcome != nil) {
+            // Wait a beat: if the person just sent a prompt, Claude is about to be busy.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+                guard let self, self.inputLine.isEmpty else { return }
+                self.flushQueue()
+            }
+        }
+    }
+
+    /// The prompt hook is a second witness: it also sees pasted and recalled commands.
+    private func promptSubmitted(_ prompt: String) {
+        inputLine.clear()
+        if let weapon = Arsenal.resolve(line: prompt, in: model.weapons) {
+            noteUse(weapon)
+            return
+        }
+        guard !prompt.drop(while: \.isWhitespace).hasPrefix("/") else { return }
+        let soon = Date().addingTimeInterval(60)
+        promptRun.add(prompt)
+        if promptRun.count >= 3 { moments["repeat"] = soon }
+        if TipSignals.isUndo(prompt) { moments["undo"] = soon }
+        if TipSignals.isAside(prompt) { moments["aside"] = soon }
+    }
+
+    private func noteUse(_ weapon: Weapon) {
+        // The key tracker and the prompt hook can both report the same use.
+        if let last = lastUse, last.id == weapon.id, Date().timeIntervalSince(last.at) < 5 { return }
+        lastUse = (weapon.id, Date())
+        var first = false
+        arsenal.update { first = $0.recordUse(weapon.id, in: model.weapons) }
+        let byApp = pendingAppFire == weapon.id
+        if byApp { pendingAppFire = nil }
+        // Typing a command you already know is recorded quietly; only a first fire from the app is celebrated.
+        if first && byApp { showAcquired(weapon) }
+    }
+
+    private func showAcquired(_ weapon: Weapon) {
+        let now = Date()
+        guard !Prefs.stashPlain, model.hudVisible, now >= Prefs.quietUntil, now.timeIntervalSince(lastAcquired) >= 180 else { return }
+        lastAcquired = now
+        var text = "WEAPON ACQUIRED · \(weapon.name)"
+        if case .keys = weapon.fire { text += " · NEXT TIME \(weapon.label.uppercased())" }
+        else if let key = weapon.key { text += " · NEXT TIME \(key.uppercased())" }
+        model.acquired = (text, weapon.id)
+        Announce.say("Weapon acquired: \(weapon.name)")
+        acquiredTimer?.invalidate()
+        acquiredTimer = Timer.scheduledTimer(withTimeInterval: 2.2, repeats: false) { [weak self] _ in self?.model.acquired = nil }
+    }
+
+    private func showNotice(_ text: String) {
+        model.notice = text
+        Announce.say(text)
+        noticeTimer?.invalidate()
+        noticeTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { [weak self] _ in self?.model.notice = nil }
+    }
+
+    // MARK: Tip-offs
+
+    private func live(_ moment: String, _ now: Date) -> Bool { moments[moment].map { now < $0 } ?? false }
+
+    private func signals(now: Date) -> TipSignals {
+        var signals = TipSignals()
+        signals.heat = model.state.heat
+        signals.midConversation = model.world.turns > 0
+        signals.returnedFromAway = live("away", now)
+        if let started = shellStartedAt, model.state.activity == .tool(.shell) { signals.shellSeconds = now.timeIntervalSince(started) }
+        signals.promptUndo = live("undo", now)
+        signals.promptAside = live("aside", now)
+        signals.editedThisTurn = live("edited", now) ? editedThisTurn : 0
+        signals.helpersOut = model.world.activeCrew
+        signals.samePromptRun = live("repeat", now) ? promptRun.count : 0
+        return signals
+    }
+
+    /// A tip waits while something else has the person's attention, and never shows in a background tab.
+    private var tipsBlocked: Bool {
+        if !Prefs.tipsEnabled || Date() < Prefs.quietUntil || model.ended != nil || model.plainShell || !model.hudVisible { return true }
+        if model.overlayOpen || model.banner != nil || model.acquired != nil || model.notice != nil || model.wipeout != nil { return true }
+        if model.state.phase == .waitingOnUser || model.state.phase == .noSignal { return true }
+        if model.phone != nil && !model.phoneMinimized { return true }
+        return IntroGate.shared.isShowing || window?.isKeyWindow != true
+    }
+
+    private func tick() {
+        let now = Date()
+        if model.tip != nil, let expires = tipExpires, now >= expires { leaveTip(dismissed: false) }
+        guard model.tip == nil, !tipsBlocked else { return }
+        if let id = arsenal.progress.tipNext, now.timeIntervalSince(sessionStartedAt) > 20, model.state.phase == .idle,
+           let weapon = model.weapons.first(where: { $0.id == id }) {
+            arsenal.update { $0.tipNext = nil }
+            show(ActiveTip(rule: nil, weaponID: id, text: "Weapon of the day: \(weapon.name). \(weapon.summary)",
+                           short: weapon.name, action: weapon.when == .midTurn ? .none : .fire))
+        } else if let rule = tipEngine.next(signals(now: now), progress: arsenal.progress, now: now) {
+            let name = model.weapons.first { $0.id == rule.weaponID }?.name ?? rule.rawValue.uppercased()
+            show(ActiveTip(rule: rule, weaponID: rule.weaponID, text: rule.text, short: name, action: rule.action))
+        }
+    }
+
+    private func show(_ tip: ActiveTip) {
+        model.tip = tip
+        // With VoiceOver running a tip stays until dismissed: twelve seconds is not enough to reach it.
+        tipExpires = NSWorkspace.shared.isVoiceOverEnabled ? nil : Date().addingTimeInterval(Self.tipDuration)
+        arsenal.update {
+            $0.remember(tip: tip.weaponID, text: tip.text, at: Date())
+            $0.revealed.insert(tip.weaponID)
+        }
+        Announce.say("Tip-off: \(tip.text)" + (tip.action == .none ? "" : " Command Return to use it."))
+    }
+
+    /// Takes the tip off screen. A dismissed tip does not count against its lifetime showings.
+    func leaveTip(dismissed: Bool) {
+        guard let tip = model.tip else { return }
+        if let rule = tip.rule {
+            var progress = arsenal.progress
+            tipEngine.left(rule, dismissed: dismissed, progress: &progress, now: Date())
+            arsenal.update { $0 = progress }
+        }
+        model.tip = nil
+        tipExpires = nil
+        tipGraceUntil = Date().addingTimeInterval(2)
+    }
+
+    func acceptTip() {
+        guard let tip = model.tip else { return }
+        leaveTip(dismissed: false)
+        guard tip.action != .none, let weapon = model.weapons.first(where: { $0.id == tip.weaponID }) else { return }
+        fire(weapon)
+    }
+
+    func muteTip() {
+        guard let tip = model.tip else { return }
+        arsenal.update { $0.muted.insert(tip.weaponID) }
+        leaveTip(dismissed: true)
+    }
+
+    func windowDidResignKey(_ notification: Notification) { resignedAt = Date() }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        if let left = resignedAt, Date().timeIntervalSince(left) >= Self.awayTime {
+            moments["away"] = Date().addingTimeInterval(60)
+        }
+        resignedAt = nil
     }
 
     private func perform(_ action: LoadoutMenu.Action, menu: LoadoutMenu) {
@@ -729,7 +1106,10 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         model.hudVisible.toggle()
         jobBandHeight.constant = model.hudVisible ? JobBand.height : 0
         jobBand.isHidden = !model.hudVisible
-        if !model.hudVisible { dismissBanner() }
+        if !model.hudVisible {
+            dismissBanner()
+            if model.tip != nil { leaveTip(dismissed: true) }
+        }
         layoutIntel()
         layoutRadioLine(visible: RadioModel.shared.lineVisible)
     }
@@ -782,6 +1162,9 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
                     let world = self.model.world
                     self.wipeoutTimer?.invalidate()
                     self.model.wipeout = nil
+                    let due = self.arsenal.progress.insightsDue(now: Date())
+                    self.model.insightsNudge = due
+                    if due { self.arsenal.update { $0.lastInsights = Date() } }
                     self.model.gameOver = GameOverStats(seconds: world.startedAt.map { Date().timeIntervalSince($0) } ?? 0, turns: world.turns,
                                                         toolCalls: world.toolCalls, filesEdited: world.filesEdited,
                                                         helpers: world.helpersUsed, costUSD: self.model.state.costUSD)
@@ -792,6 +1175,8 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
             }
             self.cancelQueued()
             self.model.wheel = nil
+            self.model.stash = nil
+            self.model.tip = nil
             self.dismissBanner()
             if !self.model.hudVisible { self.toggleHUD(nil) }
         }
@@ -801,6 +1186,10 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
 
     func windowWillClose(_ notification: Notification) {
         pruneTimer?.invalidate()
+        tipTimer?.invalidate()
+        queueTimer?.invalidate()
+        acquiredTimer?.invalidate()
+        noticeTimer?.invalidate()
         bannerTimer?.invalidate()
         phoneTimer?.invalidate()
         wipeoutTimer?.invalidate()

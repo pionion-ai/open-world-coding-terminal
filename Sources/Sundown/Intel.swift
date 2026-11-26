@@ -497,6 +497,8 @@ struct GameOverStats: Equatable {
 
 struct GameOverView: View {
     var stats: GameOverStats
+    /// Mention /insights: enough sessions have passed for a report to be worth reading.
+    var insights = false
 
     private var rows: [(String, String)] {
         var rows = [("TIME", formatDuration(stats.seconds)), ("TURNS", "\(stats.turns)"), ("TOOL CALLS", "\(stats.toolCalls)"),
@@ -526,6 +528,12 @@ struct GameOverView: View {
                     }
                 }
                 .frame(width: 360)
+                if insights {
+                    Text("◆ INSIDE INFO   Next session, try /insights: a report on how you work with Claude.")
+                        .font(Theme.mono(10.5, weight: .bold)).foregroundStyle(Theme.yellow)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .overlay(Capsule().strokeBorder(Theme.yellow.opacity(0.6), lineWidth: 1))
+                }
                 Text("RUN AGAIN OR CLOSE, BOTTOM RIGHT").font(Theme.mono(10, weight: .bold)).tracking(2).foregroundStyle(Theme.text.opacity(0.6))
             }
         }

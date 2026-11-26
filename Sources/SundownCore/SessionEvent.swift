@@ -109,6 +109,15 @@ public enum EventParser {
         }
     }
 
+    /// The text of a prompt the user submitted, or nil for any other line (including
+    /// "prompts" Claude Code injects itself).
+    public static func prompt(line: Data) -> String? {
+        guard let dict = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
+              dict["hook_event_name"] as? String == "UserPromptSubmit",
+              let prompt = dict["prompt"] as? String, !SlashCommand.isInjected(prompt) else { return nil }
+        return prompt
+    }
+
     private static func target(for kind: ToolKind, input: [String: Any]?) -> String? {
         guard let input else { return nil }
         let keys: [String]

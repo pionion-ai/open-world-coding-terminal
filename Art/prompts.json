@@ -195,6 +195,110 @@
       ],
       "mascot": true,
       "prompt": "App icon: the flamingo's head and neck in profile in front of the striped setting sun, inside a rounded square with a night-indigo to violet background, bold and readable at small size."
+    },
+    {
+      "name": "stash-getaway",
+      "dir": "assets",
+      "aspect": "21:9",
+      "resolution": "1K",
+      "pro": true,
+      "refs": [
+        "style/style-key.png",
+        "style/mascot-sheet.png"
+      ],
+      "mascot": true,
+      "prompt": "Wide banner illustration, a medium shot on the Tel Aviv beachfront promenade of the first attached image at sundown, characters drawn exactly like the flamingo of the second attached image. The action sits in the right two thirds of the picture; the left third is calm dark sky and sea so a title can be laid over it. An athletic flamingo in a headband and running shoes sprinting at full speed along the swirl-patterned paving away from the viewer's left, speed lines, a dropped duffel bag behind, globe lamps streaking past."
+    },
+    {
+      "name": "stash-crew",
+      "dir": "assets",
+      "aspect": "21:9",
+      "resolution": "1K",
+      "pro": true,
+      "refs": [
+        "style/style-key.png",
+        "style/mascot-sheet.png"
+      ],
+      "mascot": true,
+      "prompt": "Wide banner illustration, a medium shot on the Tel Aviv beachfront promenade of the first attached image at sundown, characters drawn exactly like the flamingo of the second attached image. The action sits in the right two thirds of the picture; the left third is calm dark sky and sea so a title can be laid over it. Four small flamingo chicks, each with different gear (a helmet and laptop, a wrench, a clipboard, a walkie-talkie), huddled round a folding table with a rolled-out blueprint under a globe lamp, the boss flamingo in sunglasses pointing at the plan."
+    },
+    {
+      "name": "stash-recon",
+      "dir": "assets",
+      "aspect": "21:9",
+      "resolution": "1K",
+      "pro": true,
+      "refs": [
+        "style/style-key.png",
+        "style/mascot-sheet.png"
+      ],
+      "mascot": true,
+      "prompt": "Wide banner illustration, a medium shot on the Tel Aviv beachfront promenade of the first attached image at sundown, characters drawn exactly like the flamingo of the second attached image. The action sits in the right two thirds of the picture; the left third is calm dark sky and sea so a title can be laid over it. A flamingo chick in a helmet lying flat on a white Bauhaus rooftop balcony looking through large binoculars over the promenade and sea, a small open laptop glowing teal beside it, the sun reflected in the lenses."
+    },
+    {
+      "name": "stash-heavy",
+      "dir": "assets",
+      "aspect": "21:9",
+      "resolution": "1K",
+      "pro": true,
+      "refs": [
+        "style/style-key.png",
+        "style/mascot-sheet.png"
+      ],
+      "mascot": true,
+      "prompt": "Wide banner illustration, a medium shot on the Tel Aviv beachfront promenade of the first attached image at sundown, characters drawn exactly like the flamingo of the second attached image. The action sits in the right two thirds of the picture; the left third is calm dark sky and sea so a title can be laid over it. A sturdy flamingo chick heaving open a huge battered metal toolbox on the promenade, pink and teal light pouring out of it, an oversized wrench over its shoulder, dramatic low angle."
+    },
+    {
+      "name": "stash-hustle",
+      "dir": "assets",
+      "aspect": "21:9",
+      "resolution": "1K",
+      "pro": true,
+      "refs": [
+        "style/style-key.png",
+        "style/mascot-sheet.png"
+      ],
+      "mascot": true,
+      "prompt": "Wide banner illustration, a medium shot on the Tel Aviv beachfront promenade of the first attached image at sundown, characters drawn exactly like the flamingo of the second attached image. The action sits in the right two thirds of the picture; the left third is calm dark sky and sea so a title can be laid over it. A flamingo with a gold chain and slicked-back feathers riding a small generic electric kick scooter fast along the promenade, a tall stack of tied parcels on the back, one parcel flying off."
+    },
+    {
+      "name": "stash-keys",
+      "dir": "assets",
+      "aspect": "21:9",
+      "resolution": "1K",
+      "pro": true,
+      "refs": [
+        "style/style-key.png",
+        "style/mascot-sheet.png"
+      ],
+      "mascot": true,
+      "prompt": "Wide banner illustration, a medium shot on the Tel Aviv beachfront promenade of the first attached image at sundown, characters drawn exactly like the flamingo of the second attached image. The action sits in the right two thirds of the picture; the left third is calm dark sky and sea so a title can be laid over it. A flamingo wearing a waist bag holding up a big ring of many different old-fashioned keys that catch the pink and teal light, standing by a row of beach lockers, a knowing look."
+    },
+    {
+      "name": "stash-yours",
+      "dir": "assets",
+      "aspect": "21:9",
+      "resolution": "1K",
+      "pro": true,
+      "refs": [
+        "style/style-key.png",
+        "style/mascot-sheet.png"
+      ],
+      "mascot": true,
+      "prompt": "Wide banner illustration, a medium shot on the Tel Aviv beachfront promenade of the first attached image at sundown, characters drawn exactly like the flamingo of the second attached image. The action sits in the right two thirds of the picture; the left third is calm dark sky and sea so a title can be laid over it. The boss flamingo in sunglasses at a cluttered wooden workbench under a beach shade pavilion, building a strange home-made gadget from springs and bottle caps, sparks flying, hand tools hung on a board behind."
+    },
+    {
+      "name": "stash-tricks",
+      "dir": "assets",
+      "aspect": "21:9",
+      "resolution": "1K",
+      "pro": true,
+      "refs": [
+        "style/style-key.png",
+        "style/mascot-sheet.png"
+      ],
+      "mascot": true,
+      "prompt": "Wide banner illustration, a medium shot on the Tel Aviv beachfront promenade of the first attached image at sundown, characters drawn exactly like the flamingo of the second attached image. The action sits in the right two thirds of the picture; the left third is calm dark sky and sea so a title can be laid over it. A flamingo in a bucket hat at a small folding card table on the promenade, fanning a hand of blank playing cards with one card tucked up its wing, winking, three cups and a ball on the table."
     }
   ]
 }

@@ -132,8 +132,19 @@ struct JobBand: View {
     var openLoadout: () -> Void = {}
     var openRadio: () -> Void = {}
     var toggleIntel: () -> Void = {}
+    var openStash: () -> Void = {}
+    var acceptTip: () -> Void = {}
+    var dismissTip: () -> Void = {}
+    var muteTip: () -> Void = {}
+    @ObservedObject var arsenal = ArsenalStore.shared
 
     static let height: CGFloat = 44
+
+    private var stashHelp: String {
+        guard !Prefs.stashPlain else { return "The Stash: every command (⌘J)" }
+        let count = arsenal.progress.count(in: model.weapons)
+        return "The Stash: \(count.found) of \(count.total) found (⌘J)"
+    }
 
     private var accent: Color {
         switch model.state.phase {
@@ -163,15 +174,27 @@ struct JobBand: View {
                         .frame(width: 48, height: 40)
                         .contentShape(Rectangle())
                         .onTapGesture(perform: openWheel)
-                    Text("NOW ▸").font(Theme.display(14)).foregroundStyle(Theme.pink).glow(Theme.pink, radius: 3).fixedSize()
-                    Text(model.state.job)
-                        .font(Theme.mono(12.5, weight: .bold)).foregroundStyle(accent)
-                        .lineLimit(1).truncationMode(.middle)
+                    // A tip-off, an acquired line or a short notice takes the job text's place.
+                    if let tip = model.tip {
+                        TipChip(tip: tip, weapon: model.weapons.first { $0.id == tip.weaponID },
+                                short: model.windowWidth < (model.intelShown ? 1180 : 900), accept: acceptTip, dismiss: dismissTip, mute: muteTip)
+                            .layoutPriority(1)
+                    } else if let acquired = model.acquired {
+                        AcquiredLine(text: acquired.text,
+                                     color: model.weapons.first { $0.id == acquired.weaponID }?.weaponClass.color ?? Theme.yellow)
+                    } else if let notice = model.notice {
+                        Text(notice).font(Theme.mono(12, weight: .bold)).foregroundStyle(Theme.orange).lineLimit(1)
+                    } else {
+                        Text("NOW ▸").font(Theme.display(14)).foregroundStyle(Theme.pink).glow(Theme.pink, radius: 3).fixedSize()
+                        Text(model.state.job)
+                            .font(Theme.mono(12.5, weight: .bold)).foregroundStyle(accent)
+                            .lineLimit(1).truncationMode(.middle)
+                    }
                     Spacer(minLength: 0)
                     if let queued = model.queued {
                         Button(action: cancelQueued) {
                             HStack(spacing: 5) {
-                                Text("QUEUED ▸").font(Theme.mono(9.5, weight: .bold)).tracking(1).foregroundStyle(Theme.text.opacity(0.65))
+                                Text(model.queuedNote == nil ? "QUEUED ▸" : "WAITING ▸").font(Theme.mono(9.5, weight: .bold)).tracking(1).foregroundStyle(Theme.text.opacity(0.65))
                                 Text(queued).font(Theme.mono(11, weight: .heavy)).foregroundStyle(Theme.yellow).lineLimit(1)
                                 Text("✕").font(Theme.mono(10, weight: .heavy)).foregroundStyle(Theme.pink)
                             }
@@ -179,7 +202,7 @@ struct JobBand: View {
                             .overlay(Capsule().strokeBorder(Theme.yellow.opacity(0.6), lineWidth: 1))
                         }
                         .buttonStyle(.plain).fixedSize()
-                        .help("Will be typed when Claude finishes this turn. Click to cancel.")
+                        .help("Will be typed \(model.queuedNote ?? "when Claude finishes this turn"). Click to cancel.")
                     }
                     if let limit = model.state.fiveHour { LimitGauge(label: "5H", limit: limit) }
                     if let limit = model.state.week { LimitGauge(label: "WEEK", limit: limit) }
@@ -187,6 +210,7 @@ struct JobBand: View {
                     if !model.plainShell {
                         HUDButton(glyph: "◎", title: "COMMANDS", keys: "⌘K", color: Theme.pink, compact: !model.roomyBand, action: openWheel)
                     }
+                    HUDButton(glyph: "✦", title: "STASH", keys: "⌘J", color: Theme.yellow, compact: !model.roomyBand, help: stashHelp, action: openStash)
                     HUDButton(glyph: "≡", title: "LOADOUT", keys: "⌘P", color: Theme.teal, compact: !model.roomyBand, action: openLoadout)
                     HUDButton(glyph: "◧", title: "INTEL", keys: "⌘I", color: Theme.violet, compact: !model.roomyBand, action: toggleIntel)
                     if model.plainShell {
@@ -207,6 +231,7 @@ struct HUDButton: View {
     var keys: String
     var color: Color
     var compact: Bool
+    var help: String?
     var action: () -> Void
     @State private var hovering = false
 
@@ -225,7 +250,8 @@ struct HUDButton: View {
         }
         .buttonStyle(.plain).fixedSize()
         .onHover { hovering = $0 }
-        .help("\(title.capitalized) (\(keys))")
+        .help(help ?? "\(title.capitalized) (\(keys))")
+        .accessibilityLabel(help ?? title.capitalized)
         .animation(.easeOut(duration: 0.12), value: hovering)
     }
 }
@@ -285,7 +311,7 @@ struct OverlayView: View {
     var body: some View {
         ZStack {
             if let stats = model.gameOver, model.menu == nil {
-                GameOverView(stats: stats).transition(.opacity)
+                GameOverView(stats: stats, insights: model.insightsNudge).transition(.opacity)
             }
             if let wipeout = model.wipeout, model.menu == nil {
                 WipeoutView(wipeout: wipeout).transition(.opacity)
@@ -300,6 +326,9 @@ struct OverlayView: View {
             if let wheel = model.wheel {
                 WheelView(model: wheel).transition(.opacity)
             }
+            if let stash = model.stash {
+                StashView(model: stash).padding(.top, TitleBand.height).transition(.opacity)
+            }
             if model.radioOpen {
                 RadioView(close: { model.radioOpen = false }).transition(.opacity)
             }
@@ -313,6 +342,7 @@ struct OverlayView: View {
         .animation(.easeOut(duration: 0.18), value: model.menu == nil)
         .animation(.easeOut(duration: 0.15), value: model.wheel == nil)
         .animation(.easeOut(duration: 0.15), value: model.radioOpen)
+        .animation(.easeOut(duration: 0.15), value: model.stash == nil)
         .animation(.easeOut(duration: 0.3), value: model.wipeout)
         .animation(.easeOut(duration: 0.4), value: model.gameOver)
         .animation(.easeOut(duration: 0.35), value: gate.owner)

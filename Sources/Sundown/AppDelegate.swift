@@ -2,7 +2,9 @@ import AppKit
 import SwiftUI
 import SundownCore
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDelegate {
+    private let pinnedMenu = NSMenu(title: "Pinned Weapons")
+    private let recentTipsMenu = NSMenu(title: "Recent Tip-offs")
     private var sessions: [SessionWindowController] = []
     private var chooser: NSWindow?
     private var keyMonitor: Any?
@@ -179,8 +181,68 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             menuItem.state = Prefs.smoothText ? .on : .off
         } else if menuItem.action == #selector(toggleGPUText(_:)) {
             menuItem.state = Prefs.gpuText ? .on : .off
+        } else if menuItem.action == #selector(toggleTips(_:)) {
+            menuItem.state = Prefs.tipsEnabled ? .on : .off
+        } else if menuItem.action == #selector(quietForAnHour(_:)) {
+            menuItem.state = Date() < Prefs.quietUntil ? .on : .off
+        } else if menuItem.action == #selector(useGameStyle(_:)) {
+            menuItem.state = Prefs.stashPlain ? .off : .on
+        } else if menuItem.action == #selector(usePlainStyle(_:)) {
+            menuItem.state = Prefs.stashPlain ? .on : .off
         }
         return true
+    }
+
+    // MARK: Stash menu
+
+    @objc func toggleTips(_ sender: Any?) { Prefs.tipsEnabled.toggle() }
+    /// Silences tip-offs and acquired lines for an hour, for presenting; choosing it again ends the quiet.
+    @objc func quietForAnHour(_ sender: Any?) {
+        Prefs.quietUntil = Date() < Prefs.quietUntil ? .distantPast : Date().addingTimeInterval(3600)
+    }
+    @objc func useGameStyle(_ sender: Any?) { Prefs.stashPlain = false }
+    @objc func usePlainStyle(_ sender: Any?) { Prefs.stashPlain = true }
+
+    @objc func resetStash(_ sender: Any?) {
+        let alert = NSAlert()
+        alert.messageText = "Reset Stash progress?"
+        alert.informativeText = "Found weapons, stars, rank, pins and tip history start over. Claude Code itself is not touched."
+        alert.addButton(withTitle: "Reset")
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn { ArsenalStore.shared.reset() }
+    }
+
+    /// Fills the Pinned Weapons and Recent Tip-offs menus each time they are about to be used.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        let progress = ArsenalStore.shared.progress
+        menu.removeAllItems()
+        if menu === pinnedMenu {
+            for (index, id) in progress.pins.enumerated() {
+                guard let weapon = Arsenal.catalogue.first(where: { $0.id == id }) else {
+                    let item = NSMenuItem(title: id.replacingOccurrences(of: "yours:", with: "/"),
+                                          action: #selector(SessionWindowController.firePinned(_:)), keyEquivalent: "\(index + 1)")
+                    item.tag = index + 1
+                    menu.addItem(item)
+                    continue
+                }
+                let item = NSMenuItem(title: "\(weapon.name.capitalized)  (\(weapon.label))" + (weapon.confirm ? "…" : ""),
+                                      action: #selector(SessionWindowController.firePinned(_:)), keyEquivalent: "\(index + 1)")
+                item.tag = index + 1
+                menu.addItem(item)
+            }
+            if progress.pins.isEmpty {
+                menu.addItem(NSMenuItem(title: "Pin weapons in the Stash with ⌘D", action: nil, keyEquivalent: ""))
+            }
+        } else if menu === recentTipsMenu {
+            for tip in progress.recentTips {
+                let item = NSMenuItem(title: tip.text, action: #selector(SessionWindowController.showWeapon(_:)), keyEquivalent: "")
+                item.representedObject = tip.weaponID
+                menu.addItem(item)
+            }
+            if progress.recentTips.isEmpty {
+                menu.addItem(NSMenuItem(title: "No tip-offs yet", action: nil, keyEquivalent: ""))
+            }
+        }
     }
 
     // MARK: Menu
@@ -240,6 +302,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             add(menu, "Play Intro at Launch", #selector(toggleIntro(_:)), target: self)
             menu.addItem(.separator())
             add(menu, "Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", modifiers: [.command, .control])
+        }
+        submenu("Stash") { menu in
+            add(menu, "The Stash", #selector(SessionWindowController.toggleStash(_:)), "j")
+            menu.addItem(.separator())
+            for dynamic in [pinnedMenu, recentTipsMenu] {
+                dynamic.delegate = self
+                let item = NSMenuItem(title: dynamic.title, action: nil, keyEquivalent: "")
+                item.submenu = dynamic
+                menu.addItem(item)
+            }
+            menu.addItem(.separator())
+            add(menu, "Tip-offs", #selector(toggleTips(_:)), target: self)
+            add(menu, "Quiet for an Hour", #selector(quietForAnHour(_:)), target: self)
+            menu.addItem(.separator())
+            add(menu, "Game Style", #selector(useGameStyle(_:)), target: self)
+            add(menu, "Plain Style", #selector(usePlainStyle(_:)), target: self)
+            menu.addItem(.separator())
+            add(menu, "Reset Stash Progress…", #selector(resetStash(_:)), target: self)
         }
         submenu("Window") { menu in
             add(menu, "Minimize", #selector(NSWindow.performMiniaturize(_:)), "m")
