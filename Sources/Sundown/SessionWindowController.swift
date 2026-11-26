@@ -384,6 +384,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         promptRun = PromptRun()
         shellStartedAt = nil
         sessionStartedAt = Date()
+        seenTotals = (0, 0, 0, 0)
         refreshWeapons()
         if !wantsShell { arsenal.update { $0.sessionStarted(at: Date()) } }
         let view = installTerminal()
@@ -468,10 +469,14 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
     private func handle(_ event: SessionEvent) {
         let before = model.state
         switch event {
-        case .toolStarted(kind: let kind, name: _, target: _): shellStartedAt = kind == .shell ? Date() : nil
+        case .status(let snapshot): creditSong(snapshot)
+        case .toolStarted(kind: let kind, name: _, target: _):
+            shellStartedAt = kind == .shell ? Date() : nil
+            SoundtrackStore.shared.credit { $0.toolCalls += 1 }
         case .toolFinished, .turnFailed: shellStartedAt = nil
         case .promptSubmitted: editedAtTurnStart = model.world.filesEdited
         case .turnFinished:
+            SoundtrackStore.shared.credit { $0.turns += 1 }
             shellStartedAt = nil
             editedThisTurn = model.world.filesEdited - editedAtTurnStart
             moments["edited"] = Date().addingTimeInterval(60)
@@ -993,7 +998,29 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         let before = arsenal.progress
         arsenal.update { $0.recordUse(weapon.id, in: model.weapons) }
         if pendingAppFire == weapon.id { pendingAppFire = nil }
+        SoundtrackStore.shared.credit { $0.moves += 1 }
         celebrate(from: before, weapon: weapon)
+    }
+
+    // MARK: Soundtrack
+
+    /// Session totals as last seen, so each status update credits only what is new to the song playing.
+    private var seenTotals = (cost: 0.0, added: 0, removed: 0, tokens: 0)
+
+    private func creditSong(_ snapshot: StatusSnapshot) {
+        let cost = max(0, (snapshot.costUSD ?? seenTotals.cost) - seenTotals.cost)
+        let added = max(0, (snapshot.linesAdded ?? seenTotals.added) - seenTotals.added)
+        let removed = max(0, (snapshot.linesRemoved ?? seenTotals.removed) - seenTotals.removed)
+        let tokens = max(0, (snapshot.outputTokens ?? seenTotals.tokens) - seenTotals.tokens)
+        seenTotals = (snapshot.costUSD ?? seenTotals.cost, snapshot.linesAdded ?? seenTotals.added,
+                      snapshot.linesRemoved ?? seenTotals.removed, snapshot.outputTokens ?? seenTotals.tokens)
+        guard cost > 0 || added > 0 || removed > 0 || tokens > 0 else { return }
+        SoundtrackStore.shared.credit {
+            $0.costUSD += cost
+            $0.linesAdded += added
+            $0.linesRemoved += removed
+            $0.outputTokens += tokens
+        }
     }
 
     // MARK: Celebrations
@@ -1277,6 +1304,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         phoneTimer?.invalidate()
         wipeoutTimer?.invalidate()
         if model.ended == nil { terminal?.terminate() }
+        SoundtrackStore.shared.saveIfNeeded()
         listener?.stop()
         if IntroGate.shared.owner == ObjectIdentifier(model) { IntroGate.shared.dismiss() }
         onClose?(self)

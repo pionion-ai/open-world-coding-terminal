@@ -150,3 +150,12 @@ screen, the Loadout, the big bottom-strip buttons.
 **Still in the first neon style (glows, monospace labels):** the title
 strip, the job text, Intel sidebar, phone, command wheel, radio, Job Done,
 Wipeout and Game Over cards.
+
+## Splash pictures with laptops (2026-11-26)
+
+The three splash pictures were redrawn from themselves with one change each
+(`splash-*-laptop` in `Art/prompts.json`): the athlete runs with an open
+laptop, a feather wedged in the lid so it cannot close; the lady in the sun
+hat codes on a stickered laptop while being asked where she is from; the
+boss and the chicks ride with laptops open. The versions without laptops
+are in `Art/assets/earlier/`.

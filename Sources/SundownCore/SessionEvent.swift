@@ -24,9 +24,17 @@ public struct StatusSnapshot: Equatable, Sendable {
     /// Usage limits, when Claude reports them (subscription accounts, after the first reply).
     public var fiveHour: UsageLimit?
     public var week: UsageLimit?
+    /// Session totals so far, when Claude reports them.
+    public var linesAdded: Int?
+    public var linesRemoved: Int?
+    public var outputTokens: Int?
 
     public init(model: String? = nil, costUSD: Double? = nil, contextFraction: Double? = nil, folder: String? = nil,
-                fiveHour: UsageLimit? = nil, week: UsageLimit? = nil) {
+                fiveHour: UsageLimit? = nil, week: UsageLimit? = nil, linesAdded: Int? = nil, linesRemoved: Int? = nil,
+                outputTokens: Int? = nil) {
+        self.linesAdded = linesAdded
+        self.linesRemoved = linesRemoved
+        self.outputTokens = outputTokens
         self.model = model
         self.costUSD = costUSD
         self.contextFraction = contextFraction
@@ -147,7 +155,10 @@ public enum EventParser {
                               contextFraction: contextFraction(status["context_window"] as? [String: Any]),
                               folder: folder,
                               fiveHour: limit(limits?["five_hour"] as? [String: Any]),
-                              week: limit(limits?["seven_day"] as? [String: Any]))
+                              week: limit(limits?["seven_day"] as? [String: Any]),
+                              linesAdded: number((status["cost"] as? [String: Any])?["total_lines_added"]).map { Int($0) },
+                              linesRemoved: number((status["cost"] as? [String: Any])?["total_lines_removed"]).map { Int($0) },
+                              outputTokens: number((status["context_window"] as? [String: Any])?["total_output_tokens"]).map { Int($0) })
     }
 
     private static func limit(_ window: [String: Any]?) -> UsageLimit? {

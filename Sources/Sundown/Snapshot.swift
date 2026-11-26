@@ -138,7 +138,14 @@ enum Snapshot {
         showRadioLine = true
         save(ZStack { window(working, width: 1000, height: 700); RadioView(close: {}).padding(.top, TitleBand.height + RadioLine.height).padding(.bottom, JobBand.height) }
             .frame(width: 1000, height: 700), "radio", in: folder)
-        save(ZStack { window(working, width: 1500, height: 1000); RadioView(close: {}).padding(.top, TitleBand.height + RadioLine.height).padding(.bottom, JobBand.height) }
+        var chart = Soundtrack()
+        for (title, artist, lines, cost, calls, seconds) in [("Neon Causeway", "The Tidewaters", 412, 3.18, 96, 1840.0), ("Opus", "Eric Prydz", 268, 1.92, 51, 1210.0),
+                                                              ("Low Tide Drive", "Coast FM All-Stars", 143, 0.88, 30, 760.0), ("Jaffa Lights", "Salsa Sur", 61, 0.41, 12, 420.0),
+                                                              ("Rooftop Static", "Byte", 18, 0.12, 5, 200.0)] {
+            chart.credit(title: title, artist: artist, now: now) { $0.linesAdded = lines; $0.costUSD = cost; $0.toolCalls = calls; $0.seconds = seconds; $0.outputTokens = lines * 31; $0.moves = 3 }
+        }
+        let scores = SoundtrackStore(file: nil, soundtrack: chart)
+        save(ZStack { window(working, width: 1500, height: 1000); RadioView(scores: scores, close: {}).padding(.top, TitleBand.height + RadioLine.height).padding(.bottom, JobBand.height) }
             .frame(width: 1500, height: 1000), "radio-large", in: folder)
         save(window(working, width: 1000, height: 300), "radio-line", in: folder)
         RadioModel.shared.previewPermissionDenied(true)

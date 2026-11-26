@@ -299,6 +299,40 @@
       ],
       "mascot": true,
       "prompt": "Wide banner illustration, a medium shot on the Tel Aviv beachfront promenade of the first attached image at sundown, characters drawn exactly like the flamingo of the second attached image. The action sits in the right two thirds of the picture; the left third is calm dark sky and sea so a title can be laid over it. A flamingo in a bucket hat at a small folding card table on the promenade, fanning a hand of blank playing cards with one card tucked up its wing, winking, three cups and a ball on the table."
+    },
+    {
+      "name": "splash-athlete-laptop",
+      "dir": "assets",
+      "aspect": "16:9",
+      "resolution": "2K",
+      "pro": true,
+      "refs": [
+        "assets/splash-athlete.png"
+      ],
+      "prompt": "Edit the attached image and change only this: the running athletic flamingo now carries an open laptop tucked under one wing as it sprints. The laptop is half open like a clamshell, its screen glowing teal with a tiny blinking cursor, and the flamingo keeps one wingtip feather wedged between the screen and the keyboard so the lid cannot close while it runs. It glances at the screen, slightly worried. Keep everything else identical to the attached image: the background, composition, viewpoint, colours, ink line style, and every character's size, pose and position."
+    },
+    {
+      "name": "splash-locals-laptop",
+      "dir": "assets",
+      "aspect": "16:9",
+      "resolution": "2K",
+      "pro": true,
+      "refs": [
+        "assets/splash-locals.png"
+      ],
+      "prompt": "Edit the attached image and change only this: the elegant flamingo in the sun hat now has an open laptop, resting on the low promenade wall beside her, and she is typing on it with one wing without looking up, the teal glow of the screen lighting her face; the laptop lid is covered in small plain colourful stickers. She stays unimpressed by the flamingo kneeling in front of her. Keep the speech bubble and the words in it exactly as they are. Keep everything else identical to the attached image: the background, composition, viewpoint, colours, ink line style, and every character's size, pose and position.",
+      "allowText": true
+    },
+    {
+      "name": "splash-crew-laptop",
+      "dir": "assets",
+      "aspect": "16:9",
+      "resolution": "2K",
+      "pro": true,
+      "refs": [
+        "assets/splash-crew.png"
+      ],
+      "prompt": "Edit the attached image and change only this: the boss flamingo on the scooter has an open laptop clamped to the scooter's handlebar, its screen glowing teal, and is typing on it with one wing while riding. Each small chick also has a tiny open laptop or tablet glowing teal; the chick with the wrench has its laptop strapped to its back. Keep everything else identical to the attached image: the background, composition, viewpoint, colours, ink line style, and every character's size, pose and position."
     }
   ]
 }

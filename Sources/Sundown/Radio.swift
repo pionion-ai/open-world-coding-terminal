@@ -406,6 +406,7 @@ private struct LineButton: View {
 /// ringed by a moving spectrum; tuning in throws a burst of static.
 struct RadioView: View {
     @ObservedObject var radio = RadioModel.shared
+    @ObservedObject var scores = SoundtrackStore.shared
     var close: () -> Void
     /// Degrees the station ring is turned, so the selected station sits under the needle.
     @State private var turn = 0.0
@@ -422,14 +423,28 @@ struct RadioView: View {
     }
 
     var body: some View {
-        GeometryReader { geo in content(scale: Self.dialScale(in: geo.size, dial: size)) }
+        GeometryReader { geo in content(scale: Self.dialScale(in: geo.size, dial: size), space: geo.size) }
     }
 
-    private func content(scale: CGFloat) -> some View {
+    private func content(scale: CGFloat, space: CGSize) -> some View {
         let stations = radio.stations
+        let stats = scores.stats(for: radio.now)
+        // Room beside the dial for the score sheets; in a narrow window they shrink to one line.
+        let room = (space.width - size * scale) / 2
         return ZStack {
             Theme.background.opacity(0.9).contentShape(Rectangle()).onTapGesture(perform: close)
             Sunburst(playing: radio.isPlaying)
+            if room >= 250 {
+                HStack(alignment: .center, spacing: 0) {
+                    TrackSheet(now: radio.now, stats: stats, award: stats.flatMap { scores.soundtrack.award(for: $0) })
+                        .frame(width: min(310, room - 44))
+                    Spacer(minLength: 0)
+                    ChartSheet(soundtrack: scores.soundtrack, playing: stats?.id)
+                        .frame(width: min(330, room - 44))
+                }
+                .padding(.horizontal, 22)
+                .allowsHitTesting(false)
+            }
             VStack(spacing: 10) {
                 if radio.permissionDenied {
                     HStack(spacing: 12) {
@@ -445,6 +460,10 @@ struct RadioView: View {
                         .font(Theme.mono(11, weight: .bold)).tracking(3)
                         .foregroundStyle(radio.message == nil ? Theme.text.opacity(0.85) : Theme.orange)
                         .lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 20)
+                }
+                if room < 250, let stats, stats.linesAdded + stats.toolCalls > 0 {
+                    Text("On this track: \(Soundtrack.compact(stats.linesAdded)) lines written, \(formatCost(stats.costUSD)) spent, \(stats.toolCalls) tool calls")
+                        .font(Theme.prose(12, bold: true)).foregroundStyle(Theme.yellow).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 ZStack {
                     TunerScale(radius: outer + 24).rotationEffect(.degrees(turn * 0.5))

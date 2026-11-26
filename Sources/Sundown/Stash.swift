@@ -117,6 +117,20 @@ extension Weapon.Class {
     }
 
     var art: NSImage? { Art.image("stash-\(rawValue)") }
+
+    /// How far down the picture its characters sit (0 top, 1 bottom), so a short banner crops around them.
+    var artFocus: CGFloat {
+        switch self {
+        case .getaway: return 0.56
+        case .crew: return 0.6
+        case .recon: return 0.5
+        case .heavy: return 0.52
+        case .hustle: return 0.55
+        case .keys: return 0.52
+        case .yours: return 0.62
+        case .tricks: return 0.58
+        }
+    }
 }
 
 /// Drives the open Stash.
@@ -583,9 +597,22 @@ struct StashView: View {
     private func classBanner(_ weaponClass: Weapon.Class) -> some View {
         ZStack(alignment: .leading) {
             if let art = weaponClass.art {
-                Image(nsImage: art).resizable().interpolation(.high).scaledToFill()
-                    .frame(minWidth: 0, maxWidth: .infinity).frame(height: 104).clipped()
-                LinearGradient(colors: [Theme.background.opacity(0.85), Theme.background.opacity(0)], startPoint: .leading, endPoint: .center)
+                // The picture keeps a sensible size on the right instead of stretching across a wide
+                // window, and is cropped around its characters; its left edge fades into the banner.
+                GeometryReader { geo in
+                    let height = geo.size.height
+                    let width = min(geo.size.width, height * 21 / 9 * 1.75)
+                    let pictureHeight = width * 9 / 21
+                    let top = min(max(0, weaponClass.artFocus * pictureHeight - height / 2), max(0, pictureHeight - height))
+                    Color(nsColor: NSColor(hex: 0x1B1040))
+                    Image(nsImage: art).resizable().interpolation(.high)
+                        .frame(width: width, height: pictureHeight).offset(y: -top)
+                        .frame(width: width, height: height, alignment: .top).clipped()
+                        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: geo.size.width > width ? 0.28 : 0)],
+                                             startPoint: .leading, endPoint: .trailing))
+                        .frame(width: geo.size.width, alignment: .trailing)
+                }
+                LinearGradient(colors: [Theme.background.opacity(0.7), Theme.background.opacity(0)], startPoint: .leading, endPoint: UnitPoint(x: 0.4, y: 0.5))
             } else {
                 weaponClass.color.opacity(0.3)
             }
@@ -597,7 +624,7 @@ struct StashView: View {
             }
             .padding(.leading, 18)
         }
-        .frame(height: 104)
+        .frame(height: 128)
         .clipShape(Rectangle())
         .overlay(Rectangle().stroke(Theme.ink, lineWidth: 2.5))
         .background(Rectangle().fill(weaponClass.color).offset(x: 5, y: 5))
