@@ -27,6 +27,8 @@ final class TripControl: ObservableObject {
     @Published var locked = false
     /// True once the app can hear the music; false while it runs on its own clock.
     @Published var listening = false
+    /// The controls are kept off screen even when the pointer moves (H toggles it).
+    @Published var menuHidden = false
     /// Steps waiting to be taken by the renderer: +1 next form, -1 previous.
     var pendingSkips: [Int] = []
 
@@ -610,6 +612,12 @@ struct TripView: View {
     var working: Bool
     var end: () -> Void
     @ObservedObject private var radio = RadioModel.shared
+    /// The controls show for a few seconds after the pointer moves, then get out of the way.
+    @State private var awakeUntil = Date().addingTimeInterval(5)
+    @State private var now = Date()
+    private let clock = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
+
+    private var menuShown: Bool { session.ending == nil && !control.menuHidden && now < awakeUntil }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -617,6 +625,9 @@ struct TripView: View {
             TripCanvas(session: session, control: control)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: end)
+                .onContinuousHover { phase in
+                    if case .active = phase { awakeUntil = Date().addingTimeInterval(3.5) }
+                }
             VStack(spacing: 7) {
                 HStack(spacing: 8) {
                     plate("chevron.left", "Previous form (←)") { control.skip(-1) }
@@ -642,14 +653,18 @@ struct TripView: View {
                     Text("♪ \(song)").font(Theme.prose(11, bold: true)).foregroundStyle(Theme.yellow.opacity(0.85)).lineLimit(1)
                 }
                 Text((control.listening ? "Moving with the sound." : "On its own clock: no sound heard.")
-                     + "   ← → change form   L lock   any other key ends" + (working ? "; so does Claude finishing" : ""))
+                     + "   ← → change form   L lock   H hide this   any other key ends" + (working ? "; so does Claude finishing" : ""))
                     .font(Theme.prose(10.5, italic: true)).foregroundStyle(Theme.text.opacity(0.5)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .padding(.horizontal, 16).padding(.vertical, 9)
             .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.5)))
+            .onHover { inside in if inside { awakeUntil = .distantFuture } else { awakeUntil = Date().addingTimeInterval(2) } }
             .padding(.bottom, 16)
-            .opacity(session.ending == nil ? 1 : 0)
+            .opacity(menuShown ? 1 : 0)
+            .allowsHitTesting(menuShown)
+            .animation(.easeInOut(duration: 0.4), value: menuShown)
         }
+        .onReceive(clock) { now = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Trip visualiser. \(working ? job : "Claude is idle").")
     }

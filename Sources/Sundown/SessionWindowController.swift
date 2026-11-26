@@ -703,6 +703,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
             case 124, 125, 49: model.tripControl.skip(1)        // right, down, space
             case 123, 126: model.tripControl.skip(-1)           // left, up
             case 37: model.tripControl.toggleLock()             // L
+            case 4: model.tripControl.menuHidden.toggle()       // H: keep the controls off screen, or bring them back
             default: endTrip()
             }
             return true
