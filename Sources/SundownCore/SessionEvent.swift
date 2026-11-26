@@ -68,6 +68,9 @@ public enum SessionEvent: Equatable, Sendable {
     /// The turn ended on an error instead of finishing.
     case turnFailed
     case agentFinished
+    /// Claude Code handed Claude something itself (a helper's report, a background-task notice):
+    /// Claude will now answer it, whether or not a turn was already under way.
+    case handedBack
     case status(StatusSnapshot)
 }
 
@@ -94,7 +97,7 @@ public enum EventParser {
             if let prompt = dict["prompt"] as? String {
                 if SlashCommand.isLocal(prompt) { return .localCommand }
                 // A helper's hand-back continues the current turn; it does not start a new one.
-                if SlashCommand.isInjected(prompt) { return .agentFinished }
+                if SlashCommand.isInjected(prompt) { return .handedBack }
             }
             return .promptSubmitted
         case "PreToolUse":

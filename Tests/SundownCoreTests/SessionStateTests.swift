@@ -192,4 +192,42 @@ final class SessionStateTests: XCTestCase {
         XCTAssertEqual(state.limitsAt, t0.addingTimeInterval(10), "the figure is still as old as its last report")
         XCTAssertEqual(state.fiveHour?.fraction, 0.54)
     }
+
+    func testAHelperFinishingAfterTheTurnLeavesClaudeIdle() {
+        var state = SessionState()
+        let t0 = Date(timeIntervalSince1970: 9000)
+        state.apply(.sessionStart, now: t0)
+        state.apply(.promptSubmitted, now: t0)
+        state.apply(.toolStarted(kind: .agent, name: "Agent", target: "Course status"), now: t0)
+        state.apply(.turnFinished, now: t0.addingTimeInterval(5))
+        XCTAssertEqual(state.phase, .idle)
+        // The background helper finishes 39 seconds later; nothing else will arrive.
+        state.apply(.agentFinished, now: t0.addingTimeInterval(44))
+        XCTAssertEqual(state.phase, .idle, "a late helper must not leave the strip on THINKING")
+        XCTAssertEqual(state.job, "IDLE")
+        state.apply(.toolFinished, now: t0.addingTimeInterval(45))
+        XCTAssertEqual(state.phase, .idle, "nor a background command finishing late")
+    }
+
+    func testAHandBackWhileIdleIsATurnOfItsOwn() {
+        var state = SessionState()
+        let t0 = Date(timeIntervalSince1970: 9000)
+        state.apply(.sessionStart, now: t0)
+        state.apply(.handedBack, now: t0.addingTimeInterval(10))
+        XCTAssertEqual(state.phase, .working, "Claude is answering the helper's report")
+        XCTAssertEqual(state.job, "THINKING")
+        state.apply(.turnFinished, now: t0.addingTimeInterval(22))
+        XCTAssertEqual(state.phase, .idle)
+        XCTAssertEqual(state.lastTurn?.seconds ?? 0, 12, accuracy: 0.01, "timed from the hand-back, not from an older prompt")
+    }
+
+    func testAToolFinishingAfterPermissionGoesBackToWork() {
+        var state = SessionState()
+        let t0 = Date(timeIntervalSince1970: 9000)
+        state.apply(.promptSubmitted, now: t0)
+        state.apply(.needsAttention(message: "Claude needs your permission to use Bash"), now: t0)
+        XCTAssertEqual(state.phase, .waitingOnUser)
+        state.apply(.toolFinished, now: t0.addingTimeInterval(3))
+        XCTAssertEqual(state.phase, .working)
+    }
 }

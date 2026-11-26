@@ -88,6 +88,22 @@ public struct SessionState: Equatable, Sendable {
             addBlip(kind, now: now)
 
         case .toolFinished, .agentFinished:
+            // A tool or a helper finishing means "back to thinking" only inside a turn. A background
+            // helper or command can finish after the turn has ended, and Claude is then simply idle:
+            // nothing follows to say so, and the strip would sit on THINKING for good.
+            guard phase == .working || phase == .waitingOnUser else { return }
+            phase = .working
+            currentTool = nil
+            job = "THINKING"
+
+        case .handedBack:
+            // Claude is answering something handed to it. Mid-turn this changes nothing about the
+            // turn; from idle it is a turn of its own, and a "turn finished" will follow.
+            if phase != .working {
+                turnStart = now
+                turnStartCost = costUSD
+                turnTools = 0
+            }
             phase = .working
             currentTool = nil
             job = "THINKING"
