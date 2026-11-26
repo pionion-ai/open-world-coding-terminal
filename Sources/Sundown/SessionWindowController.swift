@@ -1022,6 +1022,8 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
     // MARK: Trip
 
     private var tripTimer: Timer?
+    /// How many rows the terminal shows, for placing its text in the window picture.
+    private var terminalRows = 0
 
     @objc func toggleTrip(_ sender: Any?) {
         if model.trip != nil {
@@ -1058,10 +1060,17 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
 
     /// The window's own contents as an image. Drawn by the app from its own views; nothing of the screen is captured.
     private func windowPicture() -> CGImage? {
-        guard let view = window?.contentView, view.bounds.width > 1,
-              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
-        view.cacheDisplay(in: view.bounds, to: rep)
-        return rep.cgImage
+        guard let view = window?.contentView else { return nil }
+        var text: WindowPicture.Text?
+        if let terminal, terminalRows > 0 {
+            // The terminal's text is read by selecting everything for an instant and letting go again.
+            terminal.selectAll()
+            let everything = terminal.getSelection() ?? ""
+            terminal.selectNone()
+            text = WindowPicture.Text(lines: WindowPicture.visibleLines(of: everything, rows: terminalRows), rows: terminalRows,
+                                      font: terminal.font, rect: terminal.convert(terminal.bounds, to: view))
+        }
+        return WindowPicture.take(of: view, text: text)
     }
 
     /// Explains why the Trip wants to hear the Mac's sound and what happens to it. Returns the answer.
@@ -1364,6 +1373,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
 
     func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {
         if model.columns != newCols { model.columns = newCols }
+        terminalRows = newRows
     }
 
     func setTerminalTitle(source: LocalProcessTerminalView, title: String) {}

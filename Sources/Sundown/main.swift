@@ -9,6 +9,12 @@ if let flag = arguments.firstIndex(of: "--snapshot"), arguments.count > flag + 1
     exit(0)
 }
 
+if let flag = arguments.firstIndex(of: "--capture-test"), arguments.count > flag + 1 {
+    _ = NSApplication.shared
+    MainActor.assumeIsolated { CaptureTest.run(into: URL(fileURLWithPath: arguments[flag + 1], isDirectory: true)) }
+    exit(0)
+}
+
 if let flag = arguments.firstIndex(of: "--icon"), arguments.count > flag + 1 {
     _ = NSApplication.shared
     MainActor.assumeIsolated { Snapshot.icon(to: URL(fileURLWithPath: arguments[flag + 1])) }

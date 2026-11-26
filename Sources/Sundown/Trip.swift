@@ -19,6 +19,55 @@ extension Prefs {
     }
 }
 
+/// A picture of one of the app's own windows, text included.
+enum WindowPicture {
+    /// What is needed to write the terminal's text into the picture.
+    struct Text {
+        /// The visible rows, top to bottom.
+        var lines: [String]
+        var rows: Int
+        var font: NSFont
+        /// Where the terminal sits in the pictured view.
+        var rect: CGRect
+    }
+
+    /// The view as AppKit draws it, with the terminal's text written on top. The terminal view
+    /// does not appear in a picture taken this way (it leaves a hole), so its visible lines are
+    /// passed in and drawn where they stand. This is the app picturing its own window; nothing
+    /// of the screen or of other apps is involved.
+    static func take(of view: NSView, text: Text?) -> CGImage? {
+        guard view.bounds.width > 1, view.bounds.height > 1 else { return nil }
+        let scale = view.window?.backingScaleFactor ?? 2
+        let width = Int(view.bounds.width * scale), height = Int(view.bounds.height * scale)
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
+        // The app's night indigo behind everything, so the hole reads as the terminal's own background.
+        context.setFillColor(NSColor(hex: Theme.backgroundHex).cgColor)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+            view.cacheDisplay(in: view.bounds, to: rep)
+            if let image = rep.cgImage { context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height)) }
+        }
+        if let text, text.rows > 0 {
+            context.scaleBy(x: scale, y: scale)
+            let cellHeight = text.rect.height / CGFloat(text.rows)
+            let attributes: [NSAttributedString.Key: Any] = [.font: text.font, .foregroundColor: NSColor(hex: Theme.textHex)]
+            for (row, line) in text.lines.prefix(text.rows).enumerated() where !line.allSatisfy(\.isWhitespace) {
+                context.textPosition = CGPoint(x: text.rect.minX, y: text.rect.maxY - CGFloat(row + 1) * cellHeight - text.font.descender)
+                CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: line, attributes: attributes)), context)
+            }
+        }
+        return context.makeImage()
+    }
+
+    /// The rows now on screen, out of everything the terminal holds: the last `rows` lines.
+    static func visibleLines(of everything: String, rows: Int) -> [String] {
+        let lines = everything.components(separatedBy: "\n")
+        return Array(lines.suffix(max(0, rows)))
+    }
+}
+
 /// One run of the trip visualiser.
 struct TripSession: Equatable {
     var start: Date

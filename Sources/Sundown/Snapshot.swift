@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import SwiftTerm
 import SundownCore
 
 /// Developer aid: `Sundown --snapshot <folder>` renders the HUD pieces to PNG files
@@ -368,5 +369,55 @@ private struct IntroStill: View {
                 Text("A TERMINAL FOR CLAUDE CODE").font(Theme.mono(13, weight: .bold)).tracking(5).foregroundStyle(Theme.text.opacity(0.9))
             }.offset(y: -70)
         }
+    }
+}
+
+/// Developer aid: `Sundown --capture-test <folder>` puts a terminal with text in a layer-backed
+/// window, like a session window, and saves what each way of picturing the window sees.
+@MainActor
+enum CaptureTest {
+    static func run(into folder: URL) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 360), styleMask: [.titled], backing: .buffered, defer: false)
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 700, height: 360))
+        root.wantsLayer = true
+        window.contentView = root
+        let host = NSView(frame: root.bounds)
+        host.wantsLayer = true
+        host.layer?.backgroundColor = NSColor(hex: Theme.backgroundHex, alpha: Theme.terminalBackgroundOpacity).cgColor
+        root.addSubview(host)
+        let terminal = SwiftTerm.LocalProcessTerminalView(frame: host.bounds.insetBy(dx: 10, dy: 6))
+        terminal.font = Prefs.font
+        terminal.nativeForegroundColor = NSColor(hex: Theme.textHex)
+        terminal.nativeBackgroundColor = NSColor(hex: Theme.backgroundHex, alpha: 0)
+        host.addSubview(terminal)
+        try? terminal.setUseMetal(false)      // as the app does unless GPU text is switched on
+        terminal.feed(text: "> fix the login bug\r\n\r\n\u{1B}[38;5;14m⏺ Reading src/auth/login.ts\u{1B}[0m\r\n⏺ Editing src/auth/login.ts\r\nThe quick brown flamingo jumps over the lazy token.\r\n")
+        window.orderFrontRegardless()
+        window.displayIfNeeded()
+        CATransaction.flush()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+
+        func save(_ image: CGImage?, _ name: String) {
+            guard let image, let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+                print("\(name): nothing")
+                return
+            }
+            let url = folder.appendingPathComponent("\(name).png")
+            try? png.write(to: url)
+            print(url.path)
+        }
+        if let rep = root.bitmapImageRepForCachingDisplay(in: root.bounds) {
+            root.cacheDisplay(in: root.bounds, to: rep)
+            save(rep.cgImage, "capture-cacheDisplay")
+        }
+        terminal.selectAll()
+        let everything = terminal.getSelection() ?? ""
+        terminal.selectNone()
+        print("read from the terminal: \(everything.components(separatedBy: "\n").filter { !$0.isEmpty }.count) lines with text")
+        let rows = 18
+        let text = WindowPicture.Text(lines: WindowPicture.visibleLines(of: everything, rows: rows), rows: rows, font: terminal.font,
+                                      rect: terminal.convert(terminal.bounds, to: root))
+        save(WindowPicture.take(of: root, text: text), "capture-with-text")
     }
 }
