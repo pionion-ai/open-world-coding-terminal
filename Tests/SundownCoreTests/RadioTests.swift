@@ -49,7 +49,7 @@ final class RadioTests: XCTestCase {
             XCTAssertTrue((0.8...1.2).contains(look.saturation), title)
             XCTAssertTrue((0..<TripLink.sceneCount).contains(look.scene), title)
         }
-        let scenes = Set((0..<40).map { TripLink.signature(title: "Song \($0)", artist: nil).scene })
+        let scenes = Set((0..<120).map { TripLink.signature(title: "Song \($0)", artist: nil).scene })
         XCTAssertEqual(scenes.count, TripLink.sceneCount, "songs spread over every scene")
     }
 

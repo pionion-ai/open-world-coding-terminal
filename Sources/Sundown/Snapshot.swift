@@ -235,8 +235,8 @@ enum Snapshot {
 
         // The trip is drawn on the GPU, so its stills come straight from the renderer.
         if let trip = TripRenderer() {
-            for (index, name) in ["tunnel", "mandala", "flight", "flower"].enumerated() {
-                let time = Float(index) * TripShader.sceneSeconds + 7.5
+            for (index, name) in ["worm", "flower", "web", "flamingos", "spiral", "mandala", "tunnel", "flight"].enumerated() {
+                let time = (Float(index) + 0.5) * TripShader.sceneSeconds
                 if let image = trip.still(time: time, size: CGSize(width: 1240, height: 760)), let tiff = image.tiffRepresentation,
                    let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
                     let url = folder.appendingPathComponent("trip-\(name).png")
@@ -249,7 +249,7 @@ enum Snapshot {
                 let look = TripLink.signature(title: title, artist: nil)
                 let link = TripRenderer.Link(hue: Float(look.hue), saturation: Float(look.saturation), level: 0.9, pulse: 1,
                                              cutTo: Float(look.scene), cut: name == "song-b" ? 0.5 : 0)
-                if let image = trip.still(time: TripShader.sceneSeconds + 7.5, size: CGSize(width: 1240, height: 760), link: link),
+                if let image = trip.still(time: TripShader.sceneSeconds * 5.5, size: CGSize(width: 1240, height: 760), link: link),
                    let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
                     let url = folder.appendingPathComponent("trip-\(name).png")
                     try? png.write(to: url)
