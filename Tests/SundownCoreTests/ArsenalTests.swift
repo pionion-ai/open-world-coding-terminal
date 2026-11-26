@@ -459,6 +459,17 @@ final class ArsenalTests: XCTestCase {
         XCTAssertTrue(line.isEmpty)
     }
 
+    func testTerminalStringRepliesAreNotText() {
+        var line = InputLine()
+        // Colour answers (ended by ST or BEL), a version answer and a device-attributes answer.
+        XCTAssertEqual(line.feed(bytes("\u{1B}]11;rgb:1414/0b0b/2e2e\u{1B}\\")), [])
+        XCTAssertEqual(line.feed(bytes("\u{1B}]10;rgb:ffff/f1f1/e0e0\u{07}")), [])
+        XCTAssertEqual(line.feed(bytes("\u{1B}P>|SwiftTerm 1.0\u{1B}\\\u{1B}[?65;4;1c")), [])
+        XCTAssertEqual(line.feed(bytes("\u{1B}[M !!")), [], "an old-style mouse report carries three raw bytes")
+        XCTAssertTrue(line.isEmpty, "none of that was typed")
+        XCTAssertEqual(line.feed(bytes("/usage\r")), [.submitted("/usage")])
+    }
+
     func testPasteIsTextNotKeys() {
         var line = InputLine()
         XCTAssertEqual(line.feed(bytes("\u{1B}[200~/diff\u{02} now\u{1B}[201~")), [])

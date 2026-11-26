@@ -791,7 +791,13 @@ public struct InputLine: Equatable, Sendable {
         case key(String)
     }
 
-    private enum State: Equatable, Sendable { case ground, escape, csi(String), ss3, paste, pasteEnd(String) }
+    private enum State: Equatable, Sendable {
+        case ground, escape, csi(String), ss3, paste, pasteEnd(String)
+        /// Inside a string reply from the terminal (a colour or version answer), up to its terminator.
+        case string, stringEscape
+        /// Raw bytes that follow an old-style mouse report.
+        case skip(Int)
+    }
 
     public private(set) var text = ""
     /// An arrow key may have recalled an earlier prompt, so the line may hold text we cannot see.
@@ -862,6 +868,8 @@ public struct InputLine: Equatable, Sendable {
             switch Character(scalar) {
             case "[": state = .csi("")
             case "O": state = .ss3
+            // The terminal answering a query from Claude (OSC, DCS, APC, PM, SOS): not typing.
+            case "]", "P", "_", "^", "X": state = .string
             case "\r": text.append("\n")
             default:
                 if let key = Self.metaKeys[Character(scalar)] { events.append(.key(key)) }
@@ -878,10 +886,17 @@ public struct InputLine: Equatable, Sendable {
             let sequence = soFar + String(scalar)
             switch sequence {
             case "Z": events.append(.key("key-shift-tab"))
+            case "M": state = .skip(3)
             case "200~": state = .paste
             case "A", "B": recalled = true
             default: break
             }
+        case .string:
+            if value == 0x07 { state = .ground } else if value == 0x1B { state = .stringEscape }
+        case .stringEscape:
+            state = scalar == "\\" ? .ground : .string
+        case .skip(let left):
+            state = left > 1 ? .skip(left - 1) : .ground
         case .paste:
             if value == 0x1B { state = .pasteEnd("") } else { text.unicodeScalars.append(scalar) }
         case .pasteEnd(let soFar):

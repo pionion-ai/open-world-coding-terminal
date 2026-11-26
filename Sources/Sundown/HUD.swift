@@ -128,6 +128,7 @@ struct JobBand: View {
     var runAgain: () -> Void
     var close: () -> Void
     var cancelQueued: () -> Void = {}
+    var sendQueued: () -> Void = {}
     var openWheel: () -> Void = {}
     var openLoadout: () -> Void = {}
     var openRadio: () -> Void = {}
@@ -194,17 +195,29 @@ struct JobBand: View {
                     }
                     Spacer(minLength: 0)
                     if let queued = model.queued {
-                        Button(action: cancelQueued) {
-                            HStack(spacing: 5) {
-                                Text(model.queuedNote == nil ? "QUEUED ▸" : "WAITING ▸").font(Theme.mono(9.5, weight: .bold)).tracking(1).foregroundStyle(Theme.text.opacity(0.65))
-                                Text(queued).font(Theme.mono(11, weight: .heavy)).foregroundStyle(Theme.yellow).lineLimit(1)
-                                Text("✕").font(Theme.mono(10, weight: .heavy)).foregroundStyle(Theme.pink)
+                        HStack(spacing: 6) {
+                            // Waiting only on the prompt: the app may be wrong that it has text, so offer to send anyway.
+                            Button(action: model.queuedNote == nil ? cancelQueued : sendQueued) {
+                                HStack(spacing: 5) {
+                                    Text(model.queuedNote == nil ? "QUEUED ▸" : "WAITING ▸").font(Theme.mono(9.5, weight: .bold)).tracking(1).foregroundStyle(Theme.text.opacity(0.65))
+                                    Text(queued).font(Theme.mono(11, weight: .heavy)).foregroundStyle(Theme.yellow).lineLimit(1)
+                                    if model.queuedNote != nil {
+                                        Text("SEND NOW").font(Theme.mono(9, weight: .heavy)).foregroundStyle(Theme.background)
+                                            .padding(.horizontal, 5).padding(.vertical, 1.5).background(Capsule().fill(Theme.yellow))
+                                    }
+                                }
                             }
-                            .padding(.horizontal, 9).padding(.vertical, 4)
-                            .overlay(Capsule().strokeBorder(Theme.yellow.opacity(0.6), lineWidth: 1))
+                            .buttonStyle(.plain)
+                            .help(model.queuedNote == nil ? "Will be typed when Claude finishes this turn. Click to cancel."
+                                                          : "Waiting for an empty prompt. Click to type it now anyway.")
+                            Button(action: cancelQueued) {
+                                Text("✕").font(Theme.mono(10, weight: .heavy)).foregroundStyle(Theme.pink).frame(width: 16, height: 16).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain).help("Cancel").accessibilityLabel("Cancel the queued command")
                         }
-                        .buttonStyle(.plain).fixedSize()
-                        .help("Will be typed \(model.queuedNote ?? "when Claude finishes this turn"). Click to cancel.")
+                        .padding(.horizontal, 9).padding(.vertical, 4)
+                        .overlay(Capsule().strokeBorder(Theme.yellow.opacity(0.6), lineWidth: 1))
+                        .fixedSize()
                     }
                     // A tip needs the room more than the dials do while it is up.
                     if model.tip == nil || model.windowWidth >= 1500 {

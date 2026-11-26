@@ -150,6 +150,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
                                                  runAgain: { [weak self] in self?.openMenu(.ended) },
                                                  close: { [weak self] in self?.window?.performClose(nil) },
                                                  cancelQueued: { [weak self] in self?.cancelQueued() },
+                                                 sendQueued: { [weak self] in self?.sendQueuedNow() },
                                                  openWheel: { [weak self] in self?.toggleWheel(nil) },
                                                  openLoadout: { [weak self] in self?.toggleLoadout(nil) },
                                                  openRadio: { [weak self] in self?.toggleRadio(nil) },
@@ -812,6 +813,13 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
             self.cancelQueued()
             self.showNotice("Dropped \(label): the prompt still had text")
         }
+    }
+
+    /// The person says the prompt is empty: trust them over the tracker and send the waiting pick.
+    private func sendQueuedNow() {
+        inputLine.clear()
+        flushQueue()
+        window?.makeFirstResponder(terminal)
     }
 
     /// Sends whatever is queued if its conditions now hold.
