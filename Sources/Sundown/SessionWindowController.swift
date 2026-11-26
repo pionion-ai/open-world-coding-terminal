@@ -704,6 +704,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
             case 123, 126: model.tripControl.skip(-1)           // left, up
             case 37: model.tripControl.toggleLock()             // L
             case 4: model.tripControl.menuHidden.toggle()       // H: keep the controls off screen, or bring them back
+            case 1: model.tripControl.showsSpectrum.toggle()    // S: the ring of spectrum bars
             default: endTrip()
             }
             return true

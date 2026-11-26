@@ -35,6 +35,8 @@ final class TripControl: ObservableObject {
     @Published var locked = false
     /// True once the app can hear the music; false while it runs on its own clock.
     @Published var listening = false
+    /// Draw the ring of spectrum bars over the picture (S toggles it). Off unless asked for.
+    @Published var showsSpectrum = false
     /// The controls are kept off screen even when the pointer moves (H toggles it).
     @Published var menuHidden = false
     /// Steps waiting to be taken by the renderer: +1 next form, -1 previous.
@@ -526,7 +528,8 @@ final class TripRenderer: NSObject, MTKViewDelegate {
             frame.bass += (heard.bass - frame.bass) * min(1, dt * 14)
             frame.treble += (heard.treble - frame.treble) * min(1, dt * 10)
             frame.bands = heard.bands
-            frame.spectrum += ((silent ? 0 : 0.6) - frame.spectrum) * ease
+            // The ring of bars is an extra, shown only when the person turns it on.
+            frame.spectrum += ((silent || control?.showsSpectrum != true ? 0 : 0.6) - frame.spectrum) * ease
             if heard.beats != beatsSeen {
                 beatsSeen = heard.beats
                 swell = 1
@@ -664,7 +667,7 @@ struct TripView: View {
                 }
                 Text((control.listening ? "Moving with the sound: measured live, nothing recorded."
                       : Prefs.tripFollowsSound == true ? "On its own clock: no sound heard yet." : "On its own clock: sound is off (View menu).")
-                     + "   ← → change form   L lock   H hide this   any other key ends" + (working ? "; so does Claude finishing" : ""))
+                     + "   ← → change form   L lock   S spectrum ring   H hide this   any other key ends" + (working ? "; so does Claude finishing" : ""))
                     .font(Theme.prose(10.5, italic: true)).foregroundStyle(Theme.text.opacity(0.5)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .padding(.horizontal, 16).padding(.vertical, 9)
