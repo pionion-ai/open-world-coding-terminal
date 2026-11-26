@@ -133,7 +133,7 @@ public struct AudioLevelTracker: Sendable {
 
 /// Decides which form the trip shows. Scene 0 is the dark; the rest climb in intensity.
 public struct TripDirector: Equatable, Sendable {
-    public static let sceneCount = 12
+    public static let sceneCount = 13
     /// A form stays at least this long before the music can move it on.
     public static let dwell: TimeInterval = 7
     /// Without sound to follow, forms change on this clock.

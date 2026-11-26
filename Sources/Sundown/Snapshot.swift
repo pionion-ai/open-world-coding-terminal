@@ -269,7 +269,7 @@ enum Snapshot {
             }
             // A made-up spectrum: strong bass falling away to the treble.
             let bands = (0..<SpectrumAnalyzer.bandCount).map { Float(0.95 - 0.045 * Double($0) + 0.18 * sin(Double($0) * 1.9)) }
-            for (index, name) in ["dark", "lava", "flower", "metatron", "web", "ripples", "spiral", "torus", "mandala", "tunnel", "fractal", "flight"].enumerated() {
+            for (index, name) in ["dark", "lava", "flower", "metatron", "web", "ripples", "space", "spiral", "torus", "mandala", "tunnel", "fractal", "flight"].enumerated() {
                 var frame = TripRenderer.Frame(time: 20 + Float(index) * 9, showing: index, coming: index, energy: TripShader.energy[index])
                 frame.trail = TripShader.trail[index]
                 // The louder forms are shown as the music would drive them.
@@ -281,7 +281,7 @@ enum Snapshot {
                 }
                 write(frame, name)
                 // The same moment with a different sound, to show the form itself changing with it.
-                if index == 8 || index == 5 {
+                if index == 9 || index == 5 {
                     frame.bands = bands.reversed()
                     write(frame, name + "-treble-heavy")
                 }
@@ -296,8 +296,13 @@ enum Snapshot {
                                              introTime: Float(progress * TripRenderer.introSeconds)), name)
                 }
             }
+            // Space at three speeds: drifting, gathering pace, and flat out.
+            for (name, speed) in [("slow", Float(0.03)), ("faster", Float(0.45)), ("fastest", Float(1))] {
+                write(TripRenderer.Frame(time: 40, showing: TripShader.space, coming: TripShader.space, energy: 0.5,
+                                         trail: TripShader.trail[TripShader.space], travel: 0.37, speed: speed), "space-" + name)
+            }
             // A squarer window, like a session window that is taller than it is wide-screen.
-            for (form, name) in [(7, "torus"), (3, "metatron")] {
+            for (form, name) in [(8, "torus"), (3, "metatron")] {
                 for (moment, time) in [("a", Float(83)), ("b", Float(87.5))] {
                     if let image = trip.still(TripRenderer.Frame(time: time, showing: form, coming: form, energy: 0.5, trail: TripShader.trail[form]),
                                               size: CGSize(width: 843, height: 709)),
@@ -307,7 +312,7 @@ enum Snapshot {
                 }
             }
             let look = TripLink.signature(title: "Neon Causeway", artist: "The Tidewaters")
-            write(TripRenderer.Frame(time: 60, showing: 5, coming: 8, cut: 0.5, energy: 0.7, hue: Float(look.hue), saturation: Float(look.saturation),
+            write(TripRenderer.Frame(time: 60, showing: 5, coming: 9, cut: 0.5, energy: 0.7, hue: Float(look.hue), saturation: Float(look.saturation),
                                      bass: 0.5, treble: 0.4, bands: bands, reactive: 1), "cut-with-song-colours")
         } else {
             print("could not render the trip: no Metal device, or the shader failed to compile")

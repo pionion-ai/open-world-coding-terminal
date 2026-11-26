@@ -93,8 +93,9 @@ final class TripControl: ObservableObject {
     /// Steps waiting to be taken by the renderer: +1 next form, -1 previous.
     var pendingSkips: [Int] = []
 
-    static let names = ["The dark", "Lava", "Flower of life", "Into Metatron's cube", "Mycelium", "Ripples", "Spiral", "Inside the torus", "Mandala", "Tunnel",
-                        "Fractal", "Flight"]
+    static let names = ["The dark", "Lava", "Flower of life", "Into Metatron's cube", "Mycelium", "Ripples", "Space", "Spiral", "Inside the torus",
+                        "Mandala", "Tunnel", "Fractal", "Flight"]
+
 
     func skip(_ step: Int) { pendingSkips.append(step) }
     func toggleLock() { locked.toggle() }
@@ -104,10 +105,12 @@ final class TripControl: ObservableObject {
 /// Brightness only ever changes smoothly: there is no strobing.
 enum TripShader {
     /// How intense each form is, 0...1, for when there is no sound to measure.
-    static let energy: [Float] = [0.0, 0.14, 0.24, 0.32, 0.4, 0.5, 0.58, 0.66, 0.75, 0.85, 0.93, 1.0]
+    /// Where Space sits in the running order.
+    static let space = 6
+    static let energy: [Float] = [0.0, 0.13, 0.22, 0.3, 0.38, 0.46, 0.54, 0.62, 0.7, 0.78, 0.86, 0.93, 1.0]
     /// How much of the last frame each form keeps: long trails in the dark and the slow forms,
     /// short ones where the picture is already full.
-    static let trail: [Float] = [0.93, 0.82, 0.55, 0.45, 0.7, 0.75, 0.6, 0.4, 0.5, 0.35, 0.42, 0.45]
+    static let trail: [Float] = [0.93, 0.82, 0.55, 0.45, 0.7, 0.75, 0.4, 0.6, 0.4, 0.5, 0.35, 0.42, 0.45]
 
     static let source = """
     #include <metal_stdlib>
@@ -118,9 +121,11 @@ enum TripShader {
     // d: how far the cut has gone, bass, treble, how strongly to draw the spectrum
     // e: how far the opening melt has gone (0...1), whether there is a picture to melt, seconds since the start,
     //    how strongly the forms react to the spectrum (0 when nothing is heard)
-    // f: how much of the last frame is kept (trails), how fast it drifts outward, how fast it turns
+    // f: how much of the last frame is kept (trails), how fast it drifts outward, how fast it turns,
+    //    how far Space has travelled
+    // g: how fast Space is going, 0 drifting ... 1 at full speed
     // s0...s3: sixteen frequency bands, low to high
-    struct Uniforms { float4 a; float4 b; float4 c; float4 d; float4 e; float4 f; float4 s0; float4 s1; float4 s2; float4 s3; };
+    struct Uniforms { float4 a; float4 b; float4 c; float4 d; float4 e; float4 f; float4 g; float4 s0; float4 s1; float4 s2; float4 s3; };
     struct Raster { float4 position [[position]]; float2 uv; };
 
     vertex Raster trip_vertex(uint vid [[vertex_id]]) {
@@ -459,6 +464,33 @@ enum TripShader {
         return col * 0.95;
     }
 
+    // Space: nothing but stars coming at you. `travel` is how far we have gone and `speed` how fast
+    // we are going now (0...1): as it rises the stars stretch into streaks pointing away from the centre.
+    static float3 space(float2 p, float travel, float speed) {
+        float3 col = float3(0.0);
+        float2 out = normalize(p + 0.00001);
+        float2 across = float2(-out.y, out.x);
+        for (int i = 0; i < 20; i++) {
+            float fi = float(i);
+            float z = fract(fi / 20.0 + travel);                  // 0 far away ... 1 passing us
+            float size = mix(0.12, 5.5, z * z);                   // near layers are spread wide
+            float2 q = p / size * 1.15 + float2(fi * 17.31, fi * 9.17);
+            float2 cell = floor(q);
+            float2 h = hash2(cell + fi * 3.7);
+            if (h.x > 0.3) continue;                              // most cells are empty: space is mostly dark
+            float2 star = (fract(q) - 0.5 - (hash2(cell + 11.3 + fi) - 0.5) * 0.7) * size / 1.15;
+            // Stretched along the line from the centre, more the faster we go and the nearer the star.
+            float along = dot(star, out) / (1.0 + speed * 17.0 * z);    // longer than this and a streak is cut off at its cell's edge
+            float d2 = along * along + dot(star, across) * dot(star, across);
+            float fade = smoothstep(0.0, 0.12, z) * smoothstep(1.0, 0.8, z);
+            float3 tint = mix(float3(1.0), 0.6 + 0.4 * acid(h.y), 0.45 + 0.4 * speed);
+            col += tint * fade * (0.2 + 0.8 * z) * 0.00006 * (1.0 + speed * 0.8) / (d2 + 0.000014);
+        }
+        // At speed the far end of the journey starts to glow.
+        col += float3(0.55, 0.7, 1.0) * speed * speed * 0.014 / (dot(p, p) * 5.0 + 0.04);
+        return col;
+    }
+
     // Ripples: rings spreading from wandering points and crossing each other, like rain on a pool.
     static float3 ripples(float2 p, float t) {
         float v = 0.0;
@@ -478,27 +510,28 @@ enum TripShader {
     }
 
     // The running order climbs from silence to full intensity:
-    //   0 the dark  1 lava  2 flower  3 metatron  4 mycelium  5 ripples  6 spiral  7 torus
-    //   8 mandala  9 tunnel  10 fractal  11 flight
-    static float3 scene(int index, float2 p, float t) {
+    //   0 the dark  1 lava  2 flower  3 metatron  4 mycelium  5 ripples  6 space  7 spiral  8 torus
+    //   9 mandala  10 tunnel  11 fractal  12 flight
+    static float3 scene(int index, float2 p, float t, float travel, float speed) {
         if (index == 0) return worm(p, t);
         if (index == 1) return lava(p, t);
         if (index == 2) return flower(p, t);
         if (index == 3) return metatron(p, t);
         if (index == 4) return web(p, t);
         if (index == 5) return ripples(p, t);
-        if (index == 6) return spiral(p, t);
-        if (index == 7) return torus(p, t);
-        if (index == 8) return mandala(p, t);
-        if (index == 9) return tunnel(p, t);
-        if (index == 10) return fractal(p, t);
+        if (index == 6) return space(p, travel, speed);
+        if (index == 7) return spiral(p, t);
+        if (index == 8) return torus(p, t);
+        if (index == 9) return mandala(p, t);
+        if (index == 10) return tunnel(p, t);
+        if (index == 11) return fractal(p, t);
         return flight(p, t);
     }
 
     // The form laid over each one when things are intense enough. Never one of the costly 3D ones.
     static int partnerOf(int index) {
-        const int table[12] = { 0, 2, 1, 2, 5, 4, 4, 3, 6, 8, 3, 5 };
-        return table[clamp(index, 0, 11)];
+        const int table[13] = { 0, 2, 1, 2, 5, 4, 4, 4, 3, 7, 9, 3, 5 };
+        return table[clamp(index, 0, 12)];
     }
 
     static float band(Uniforms u, int i) {
@@ -582,7 +615,7 @@ enum TripShader {
         float react = u.e.w * lit;
         float r0 = length(p0);
         int form = cut > 0.5 ? coming : showing;
-        bool deep = form >= 9 || form == 6 || form == 7 || form == 3;
+        bool deep = form >= 10 || form == 7 || form == 8 || form == 3 || form == 6;
         float along = clamp(r0 / 1.15, 0.0, 1.0);
         float ringLevel = spectrumAt(u, deep ? 1.0 - along : along);
         float sideLevel = spectrumAt(u, abs(atan2(p0.x, p0.y)) / 3.14159);
@@ -594,16 +627,17 @@ enum TripShader {
         p *= 1.0 - react * (0.05 * (ringLevel - 0.35) + 0.03 * (sideLevel - 0.35));
         p += u.b.z * (0.25 + energy + bass * 0.3) * lit * float2(sin(p.y * 3.7 + t * 0.9), cos(p.x * 3.1 - t * 0.7));
 
-        float3 col = scene(showing, p, t);
-        if (cut > 0.0) col = mix(col, scene(coming, p, t), cut);
+        float3 col = scene(showing, p, t, u.f.w, u.g.x);
+        if (cut > 0.0) col = mix(col, scene(coming, p, t, u.f.w, u.g.x), cut);
 
         // Forms mix as it builds: a second one, folded and turning the other way, laid over the first.
         // The 3D forms fill the picture by themselves, so they take less of a second one.
-        bool full = form >= 10 || form == 7;
+        bool full = form >= 11 || form == 8;
         float blend = smoothstep(0.5, 0.95, energy) * (full ? 0.25 : 0.55) * lit;
+        if (form == 6) blend = 0.0;                                  // Space is only stars
         if (blend > 0.01) {
             float2 q = fold(spin(p, -t * 0.08), 6.0) * 1.25;
-            col += scene(partnerOf(cut > 0.5 ? coming : showing), q, t * 0.8 + 11.0) * blend;
+            col += scene(partnerOf(cut > 0.5 ? coming : showing), q, t * 0.8 + 11.0, u.f.w, u.g.x) * blend;
         }
         // Each part of the picture is as bright as its band is loud. The change follows the sound's own
         // smoothed level, so it swells and fades; it does not flash.
@@ -662,6 +696,7 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         var d: SIMD4<Float>
         var e: SIMD4<Float>
         var f: SIMD4<Float>
+        var g: SIMD4<Float>
         var s0: SIMD4<Float>
         var s1: SIMD4<Float>
         var s2: SIMD4<Float>
@@ -692,6 +727,9 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         var trail: Float = 0.5
         var drift: Float = 0.012
         var twist: Float = 0.003
+        /// Space: how far it has travelled, and how fast it is going (0...1).
+        var travel: Float = 0
+        var speed: Float = 0
     }
 
     let device: MTLDevice
@@ -712,6 +750,8 @@ final class TripRenderer: NSObject, MTKViewDelegate {
     private var song: String?
     private var beatsSeen = 0
     private var swell: Float = 0
+    /// How long Space has been the form on screen.
+    private var spaceSeconds: Float = 0
     static let cutSeconds: TimeInterval = 2.0
     /// How long the window takes to melt into the trip.
     static let introSeconds: TimeInterval = 3.4
@@ -834,7 +874,8 @@ final class TripRenderer: NSObject, MTKViewDelegate {
                                 c: SIMD4(frame.hue, frame.saturation, Float(frame.showing), Float(frame.coming)),
                                 d: SIMD4(frame.cut, frame.bass, frame.treble, frame.spectrum),
                                 e: SIMD4(frame.intro, hasPage ? 1 : 0, frame.introTime, frame.reactive),
-                                f: SIMD4(frame.trail, frame.drift, frame.twist, 0),
+                                f: SIMD4(frame.trail, frame.drift, frame.twist, frame.travel),
+                                g: SIMD4(frame.speed, 0, 0, 0),
                                 s0: four(0), s1: four(4), s2: four(8), s3: four(12))
         let target = 1 - latest
         let build = MTLRenderPassDescriptor()
@@ -970,6 +1011,18 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         frame.trail += (TripShader.trail[min(TripShader.trail.count - 1, max(0, shown))] - frame.trail) * ease
         frame.drift = 0.008 + 0.012 * frame.energy + 0.014 * frame.bass
         frame.twist = 0.0025 + 0.004 * frame.energy
+        // Space starts at a drift and goes faster and faster for as long as it stays on screen;
+        // loud music hurries it. Leaving it, the speed falls away again.
+        if shown == TripShader.space {
+            spaceSeconds += dt
+            let build = min(1, spaceSeconds / 24)
+            frame.speed += (min(1, build * build + 0.25 * frame.energy * build) - frame.speed) * min(1, dt * 2)
+        } else {
+            spaceSeconds = 0
+            frame.speed *= 1 - ease
+        }
+        frame.travel += dt * (0.035 + 1.25 * frame.speed * frame.speed)
+        frame.travel -= floorf(frame.travel)
         // The picture's own clock: slow in the quiet, quick when it is loud.
         frame.time += dt * (0.8 + 0.4 * frame.level) * (0.55 + 0.65 * frame.energy)
 
@@ -993,6 +1046,7 @@ final class TripRenderer: NSObject, MTKViewDelegate {
             var moment = frame
             let back = Float(max(1, frames) - 1 - step) / 60
             moment.time = frame.time - back * (0.55 + 0.65 * frame.energy)
+            moment.travel = frame.travel - back * (0.035 + 1.25 * frame.speed * frame.speed)
             moment.introTime = frame.introTime - back
             let pass = MTLRenderPassDescriptor()
             pass.colorAttachments[0].texture = texture
