@@ -24,7 +24,8 @@ VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resour
 BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' Resources/Info.plist)"
 grep -q "^## $VERSION" CHANGELOG.md || fail "CHANGELOG.md has no entry for $VERSION."
 
-swift test 2>&1 | tail -1 | grep -q "with 0 failures" || fail "Tests fail."
+swift test >/tmp/token-heist-tests.$$ 2>&1 || { tail -20 /tmp/token-heist-tests.$$; rm -f /tmp/token-heist-tests.$$; fail "Tests fail."; }
+rm -f /tmp/token-heist-tests.$$
 ok "Tests pass"
 
 UNIVERSAL=1 SKIP_INSTALL=1 ./scripts/release.sh
