@@ -163,8 +163,8 @@ private struct ActionButton: View {
             let lean: CGFloat = primary ? 13 : 7
             let depth: CGFloat = primary ? (selected ? 2 : 6) : 3
             ZStack {
-                Slip(lean: lean).fill(primary ? Theme.yellow : (selected ? Theme.pink : Color.clear)).offset(x: depth, y: depth)
-                Slip(lean: lean).fill(primary ? Theme.pink : (selected ? Theme.text : Color(nsColor: NSColor(hex: 0x24134A))))
+                Slip(lean: lean).fill(primary ? Theme.yellow : Color.clear).offset(x: depth, y: depth)
+                Slip(lean: lean).fill(primary ? Theme.pink : (selected ? Theme.teal : Color(nsColor: NSColor(hex: 0x24134A))))
                 Slip(lean: lean).stroke(primary || selected ? Theme.ink : Theme.teal.opacity(0.8), lineWidth: primary ? 3 : 1.5)
             }
         }
@@ -216,12 +216,7 @@ private struct LoadoutRow: View {
         .opacity(menu.applies(row) || selected ? 1 : 0.35)
         .background {
             if selected {
-                // The chosen row turns to paper, like the chosen card in the Stash.
-                ZStack {
-                    Slip(lean: 12).fill(Theme.pink).offset(x: 5, y: 5)
-                    Slip(lean: 12).fill(Theme.text)
-                    Slip(lean: 12).stroke(Theme.ink, lineWidth: 2.5)
-                }
+                Slip(lean: 12).fill(LinearGradient(colors: [Theme.pink, Theme.orange], startPoint: .leading, endPoint: .trailing))
             }
         }
         .contentShape(Rectangle())

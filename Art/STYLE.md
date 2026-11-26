@@ -118,36 +118,35 @@ Images go in `Resources/Art/`, are copied into the app bundle by
 `scripts/bundle.sh`, and each view falls back to its code-drawn version when
 an image is missing, so the app keeps working while art is filled in.
 
-## Interface style (paper and ink)
+## Interface style
 
-Set on 2026-11-26, after a panel looked too much like Claude Code's own.
-The interface borrows the poster's own materials instead of generic
-dark-mode panels.
+Set on 2026-11-26. A first restyle looked too much like Claude Code's own panels, and paper
+slips on every screen were too much. The rule that came out of that:
 
-**Shapes**
-- Things are cut plates with slanted ends (`Slip`), never rounded boxes or
-  pills. No hairline borders.
-- Depth is a hard offset shadow in one flat colour (`.sticker`), never a
-  glow. Buttons press into their shadow under the pointer.
-- **Selected means paper:** the chosen card, row or class turns cream with
-  dark ink text and a pink shadow. Unselected things are dark plates with a
-  coloured outline.
-- Anything the informant "hands you" (tip-offs, today's weapon, the detail
-  sheet, confirmations) is paper.
+**Dark neon is the base; paper is the accent.**
 
-**Type** (all three ship with macOS; nothing is bundled)
+- **Base (most things):** dark cut plates with slanted ends (`Slip`) and a
+  coloured outline. Selected means the pink-to-orange gradient bar, or a
+  pink outline on a card. No rounded boxes, pills or hairline borders.
+- **Paper (sparingly, at most one per screen):** cream with dark ink and a
+  hard pink shadow, only for what the informant "hands you": today's
+  weapon, a tip-off, and the yellow "Are you sure?" notice. Never for
+  whole panels, lists or selection.
+- **One loud button per screen:** the way forward (START, FIRE) is a pink
+  cut plate with a hard yellow shadow. Other buttons are quiet dark plates.
+- **Depth** is a hard offset shadow, not a glow, on plates and buttons.
+
+**Type** (all ship with macOS; nothing is bundled)
 - `Theme.poster`: Futura Condensed ExtraBold, for names and titles.
 - `Theme.prose`: Avenir Next, for sentences. Italic for advice.
-- `Theme.script`: Brush Script, for one hand-lettered accent per element
-  ("today's", "use it when", "untried"). Never for anything that must be
-  read quickly.
+- `Theme.script`: Brush Script, for one hand-lettered accent per element.
 - `Theme.mono`: only for real terminal text: commands, keys, paths, numbers.
 
-**Writing**
-- Sentence case. No tracked-out capital labels, no "A · B · C" strings.
-- Buttons say what happens: "Tip me off next session", "Open another folder…".
+**Writing:** sentence case; no tracked-out capital labels; no "A · B · C"
+strings; buttons say what happens.
 
-**Done in this style:** the Stash, tip-offs, today's weapon, the start
+**Converted so far:** the Stash, tip-offs, today's weapon, the start
 screen, the Loadout, the big bottom-strip buttons.
-**Still in the earlier neon style:** the title strip, the job text, Intel
-sidebar, phone, command wheel, radio, Job Done, Wipeout and Game Over cards.
+**Still in the first neon style (glows, monospace labels):** the title
+strip, the job text, Intel sidebar, phone, command wheel, radio, Job Done,
+Wipeout and Game Over cards.

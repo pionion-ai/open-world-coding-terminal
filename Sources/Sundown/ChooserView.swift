@@ -145,13 +145,13 @@ private struct FolderRow: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: "folder.fill").font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(selected ? Theme.pink : Theme.yellow)
+                    .foregroundStyle(selected ? Theme.ink : Theme.yellow)
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(folder.lastPathComponent).font(Theme.poster(21))
                             .foregroundStyle(selected ? Theme.ink : Theme.text).lineLimit(1)
                         if latest {
-                            Text("last used").font(Theme.script(16)).foregroundStyle(selected ? Theme.pink : Theme.yellow)
+                            Text("last used").font(Theme.script(16)).foregroundStyle(selected ? Theme.ink : Theme.yellow)
                         }
                     }
                     Text(folder.deletingLastPathComponent().tildePath).font(Theme.mono(10, weight: .medium))
@@ -177,12 +177,10 @@ private struct FolderRow: View {
             .padding(.leading, 22).padding(.trailing, 14).frame(height: 50)
             .background {
                 ZStack {
-                    if selected { Slip(lean: 12).fill(Theme.pink).offset(x: 5, y: 5) }
-                    Slip(lean: 12).fill(selected ? Theme.text : Theme.ink.opacity(0.88))
-                    Slip(lean: 12).stroke(selected ? Theme.ink : Theme.violet.opacity(0.7), lineWidth: selected ? 2.5 : 1.5)
+                    Slip(lean: 12).fill(selected ? AnyShapeStyle(LinearGradient(colors: [Theme.pink, Theme.orange], startPoint: .leading, endPoint: .trailing)) : AnyShapeStyle(Theme.ink.opacity(0.88)))
+                    Slip(lean: 12).stroke(selected ? Color.clear : Theme.violet.opacity(0.7), lineWidth: 1.5)
                 }
             }
-            .offset(x: selected ? -2 : 0, y: selected ? -2 : 0)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
