@@ -20,7 +20,9 @@ final class SessionModel: ObservableObject {
     /// The phone stays out of the way of the menus and when the HUD is hidden.
     var phoneShown: Bool { phone != nil && hudVisible && !overlayOpen && gameOver == nil }
     /// One of the full-window menus is open.
-    var overlayOpen: Bool { menu != nil || wheel != nil || radioOpen || stash != nil }
+    var overlayOpen: Bool { menu != nil || wheel != nil || radioOpen || stash != nil || trip != nil }
+    /// The trip visualiser, when it is running over this window.
+    @Published var trip: TripSession?
     @Published var wipeout: Wipeout?
     @Published var gameOver: GameOverStats?
     /// Whether the user wants the intel sidebar; it still hides in narrow windows.

@@ -297,6 +297,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             add(menu, "Show or Hide Radio Line", #selector(SessionWindowController.toggleRadioLine(_:)), "r", modifiers: [.command, .shift])
             add(menu, "Loadout…", #selector(SessionWindowController.toggleLoadout(_:)), "p")
             add(menu, "Show or Hide Intel", #selector(SessionWindowController.toggleIntel(_:)), "i")
+            add(menu, "Trip", #selector(SessionWindowController.toggleTrip(_:)), "m", modifiers: [.command, .shift])
             add(menu, "Phone Calls From Helpers", #selector(SessionWindowController.togglePhoneCalls(_:)))
             add(menu, "Show or Hide HUD", #selector(SessionWindowController.toggleHUD(_:)), "u", modifiers: [.command, .shift])
             add(menu, "Compact Bottom Strip", #selector(SessionWindowController.toggleBandSize(_:)), "b", modifiers: [.command, .shift])

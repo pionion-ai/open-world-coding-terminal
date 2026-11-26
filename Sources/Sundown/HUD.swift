@@ -138,6 +138,7 @@ struct JobBand: View {
     var dismissTip: () -> Void = {}
     var muteTip: () -> Void = {}
     var toggleSize: () -> Void = {}
+    var toggleTrip: () -> Void = {}
     @ObservedObject var arsenal = ArsenalStore.shared
 
     static let height: CGFloat = 44
@@ -238,6 +239,10 @@ struct JobBand: View {
                                    help: "Loadout: restart Claude with another model, effort or permissions (⌘P)", action: openLoadout)
                         DockButton(symbol: "sidebar.right", title: "INTEL", keys: "⌘I", color: Theme.violet, lit: model.intelWanted,
                                    help: "Show or hide the Intel sidebar: mission, crew and map (⌘I)", action: toggleIntel)
+                        if !model.plainShell {
+                            DockButton(symbol: "hurricane", title: "TRIP", keys: "⌘⇧M", color: Theme.red,
+                                       help: "Trip: psychedelic visuals while Claude works; you come back when it finishes (⌘⇧M)", action: toggleTrip)
+                        }
                     } else {
                         RadioButton(compact: !model.roomyBand, action: openRadio)
                         if !model.plainShell {
@@ -246,6 +251,10 @@ struct JobBand: View {
                         HUDButton(glyph: "✦", title: "STASH", keys: "⌘J", color: Theme.yellow, compact: !model.roomyBand, help: stashHelp, action: openStash)
                         HUDButton(glyph: "≡", title: "LOADOUT", keys: "⌘P", color: Theme.teal, compact: !model.roomyBand, action: openLoadout)
                         HUDButton(glyph: "◧", title: "INTEL", keys: "⌘I", color: Theme.violet, compact: !model.roomyBand, action: toggleIntel)
+                        if !model.plainShell {
+                            HUDButton(glyph: "✺", title: "TRIP", keys: "⌘⇧M", color: Theme.red, compact: !model.roomyBand,
+                                      help: "Trip: psychedelic visuals while Claude works (⌘⇧M)", action: toggleTrip)
+                        }
                     }
                     if model.plainShell {
                         Text("PLAIN SHELL").font(Theme.mono(10, weight: .bold)).tracking(1.5).foregroundStyle(Theme.dim).fixedSize()
@@ -401,6 +410,7 @@ struct BannerView: View {
 /// Everything drawn over the terminal: the banner, and the intro when this window owns it.
 struct OverlayView: View {
     @ObservedObject var model: SessionModel
+    var endTrip: () -> Void = {}
     @ObservedObject var gate = IntroGate.shared
 
     var body: some View {
@@ -430,6 +440,10 @@ struct OverlayView: View {
             if model.radioOpen {
                 RadioView(close: { model.radioOpen = false }).transition(.opacity)
             }
+            if let trip = model.trip {
+                TripView(session: trip, job: model.state.job, working: model.state.phase == .working, end: endTrip)
+                    .transition(.opacity)
+            }
             if gate.owner == ObjectIdentifier(model) {
                 LaunchIntro().transition(.opacity)
             }
@@ -441,6 +455,7 @@ struct OverlayView: View {
         .animation(.easeOut(duration: 0.15), value: model.wheel == nil)
         .animation(.easeOut(duration: 0.15), value: model.radioOpen)
         .animation(.easeOut(duration: 0.15), value: model.stash == nil)
+        .animation(.easeOut(duration: 0.4), value: model.trip == nil)
         .animation(.easeOut(duration: 0.3), value: model.wipeout)
         .animation(.easeOut(duration: 0.4), value: model.gameOver)
         .animation(.easeOut(duration: 0.35), value: gate.owner)

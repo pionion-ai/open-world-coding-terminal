@@ -159,10 +159,11 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
                                                  acceptTip: { [weak self] in self?.acceptTip() },
                                                  dismissTip: { [weak self] in self?.leaveTip(dismissed: true) },
                                                  muteTip: { [weak self] in self?.muteTip() },
-                                                 toggleSize: { [weak self] in self?.toggleBandSize(nil) }))
+                                                 toggleSize: { [weak self] in self?.toggleBandSize(nil) },
+                                                 toggleTrip: { [weak self] in self?.toggleTrip(nil) }))
         let intel = NSHostingView(rootView: IntelView(model: model))
         let radioLine = NSHostingView(rootView: RadioLine(openDial: { [weak self] in self?.toggleRadio(nil) }))
-        let overlay = PassthroughHostingView(rootView: OverlayView(model: model))
+        let overlay = PassthroughHostingView(rootView: OverlayView(model: model, endTrip: { [weak self] in self?.endTrip() }))
         overlay.takesClicks = { [weak self] in self?.model.overlayOpen == true }
         jobBand = job
         terminalHost.wantsLayer = true
@@ -490,6 +491,8 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
             showBanner(turn)
         }
         if after.phase == .idle { flushQueue() }
+        // The trip is for the wait: the moment Claude stops working (done, failed, or asking), it lets go.
+        if before.phase == .working && after.phase != .working { endTrip() }
         if after.phase == .waitingOnUser, before.phase != .waitingOnUser {
             Attention.request(message: after.job, folder: model.folder.lastPathComponent)
         }
@@ -692,6 +695,12 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
 
     /// Keys go to the open menu instead of the terminal. Returns true when the key was used.
     func handleMenuKey(_ event: NSEvent) -> Bool {
+        // Any key ends the trip, and is not passed on: it was pressed at a picture, not at Claude.
+        if model.trip != nil {
+            if event.modifierFlags.contains(.command) { return false }
+            endTrip()
+            return true
+        }
         let isReturn = event.keyCode == 36 || event.keyCode == 76
         if isReturn && event.isARepeat && swallowReturnRepeats { return true }
         if !event.isARepeat { swallowReturnRepeats = false }
@@ -1002,6 +1011,52 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         celebrate(from: before, weapon: weapon)
     }
 
+    // MARK: Trip
+
+    private var tripTimer: Timer?
+
+    @objc func toggleTrip(_ sender: Any?) {
+        if model.trip != nil {
+            endTrip()
+            return
+        }
+        guard model.ended == nil, !model.plainShell else {
+            NSSound.beep()
+            return
+        }
+        // Asked once, and every time while the Mac is set to reduce motion.
+        if !Prefs.tripWarned || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            let alert = NSAlert()
+            alert.messageText = "Start the trip?"
+            alert.informativeText = "It fills the window with intense, fast-moving colour patterns. There is no strobing, but people who are sensitive to motion or to flashing patterns should skip it. Any key ends it."
+            alert.addButton(withTitle: "Start")
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            Prefs.tripWarned = true
+        }
+        dismissBanner()
+        model.wheel = nil
+        model.menu = nil
+        model.stash = nil
+        model.radioOpen = false
+        tripTimer?.invalidate()
+        model.trip = TripSession(start: Date())
+    }
+
+    /// Fades the trip out, then removes it and hands the keyboard back to the terminal.
+    func endTrip() {
+        guard var trip = model.trip, trip.ending == nil else { return }
+        trip.ending = Date()
+        model.trip = trip
+        tripTimer?.invalidate()
+        tripTimer = Timer.scheduledTimer(withTimeInterval: TripSession.fadeOut, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            self.model.trip = nil
+            self.window?.makeFirstResponder(self.terminal)
+            self.playNextCelebration()
+        }
+    }
+
     // MARK: Soundtrack
 
     /// Session totals as last seen, so each status update credits only what is new to the song playing.
@@ -1287,6 +1342,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
             self.model.wheel = nil
             self.model.stash = nil
             self.model.tip = nil
+            self.endTrip()
             self.dismissBanner()
             if !self.model.hudVisible { self.toggleHUD(nil) }
         }
@@ -1299,6 +1355,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         tipTimer?.invalidate()
         queueTimer?.invalidate()
         celebrationTimer?.invalidate()
+        tripTimer?.invalidate()
         noticeTimer?.invalidate()
         bannerTimer?.invalidate()
         phoneTimer?.invalidate()

@@ -233,6 +233,21 @@ enum Snapshot {
             } }.frame(maxHeight: .infinity, alignment: .top).padding(6)
         } }.frame(height: 360).background(Theme.background), "emblems", in: folder)
 
+        // The trip is drawn on the GPU, so its stills come straight from the renderer.
+        if let trip = TripRenderer() {
+            for (index, name) in ["tunnel", "mandala", "flight", "flower"].enumerated() {
+                let time = Float(index) * TripShader.sceneSeconds + 7.5
+                if let image = trip.still(time: time, size: CGSize(width: 1240, height: 760)), let tiff = image.tiffRepresentation,
+                   let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                    let url = folder.appendingPathComponent("trip-\(name).png")
+                    try? png.write(to: url)
+                    print(url.path)
+                }
+            }
+        } else {
+            print("could not render the trip: no Metal device, or the shader failed to compile")
+        }
+
         let recents = [working.folder, URL(fileURLWithPath: NSHomeDirectory() + "/Projects/website")]
         let listed = ChooserState()
         listed.recents = recents

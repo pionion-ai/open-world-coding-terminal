@@ -241,6 +241,7 @@ prompt. That is held in memory only and never written anywhere.
 | ⌘J | The Stash |
 | ⌘1–⌘8 | Fire a pinned weapon |
 | ⌘⏎ | Use the tip-off showing |
+| ⌘⇧M | Trip: visuals for the wait; ends when Claude finishes or on any key |
 | ⌘P | Loadout / pause menu |
 | ⌘⇧B | Compact or normal bottom strip |
 | ⌘⇧U | Show or hide the HUD |
