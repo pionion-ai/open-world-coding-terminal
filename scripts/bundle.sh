@@ -6,10 +6,8 @@ cd "$(dirname "$0")/.."
 # UNIVERSAL=1 builds for Apple silicon and Intel together (slower; used for publishing).
 ARCHS=()
 if [ -n "${UNIVERSAL:-}" ]; then ARCHS=(--arch arm64 --arch x86_64); fi
-# Source paths are rewritten so the build never carries this Mac's home folder name.
-FLAGS=(-Xswiftc -file-prefix-map -Xswiftc "$PWD=.")
-swift build -c release ${ARCHS[@]+"${ARCHS[@]}"} "${FLAGS[@]}"
-BIN="$(swift build -c release ${ARCHS[@]+"${ARCHS[@]}"} "${FLAGS[@]}" --show-bin-path)"
+swift build -c release ${ARCHS[@]+"${ARCHS[@]}"}
+BIN="$(swift build -c release ${ARCHS[@]+"${ARCHS[@]}"} --show-bin-path)"
 FINAL="build/Token Heist.app"
 # Assemble next to the final place, then swap it in with one rename, so a copy of
 # Sundown that is running never sees a half-built bundle.

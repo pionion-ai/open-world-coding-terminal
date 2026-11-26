@@ -38,13 +38,14 @@ done
 ok "Universal: Apple silicon and Intel"
 
 codesign --verify --deep --strict "$APP" || fail "Signature does not verify."
-codesign -d --verbose=4 "$APP" 2>&1 | grep -q "flags=.*runtime" || fail "Hardened runtime is off."
-codesign -d --verbose=4 "$APP" 2>&1 | grep -q "^Timestamp=" || fail "No secure timestamp."
+# Read into a variable first: with pipefail, grep -q closing the pipe early would look like a failure.
+SIGNATURE="$(codesign -d --verbose=4 "$APP" 2>&1)"
+grep -q "flags=.*runtime" <<<"$SIGNATURE" || fail "Hardened runtime is off."
+grep -q "^Timestamp=" <<<"$SIGNATURE" || fail "No secure timestamp."
 ok "Signed with hardened runtime and a timestamp"
 
-if strings "$APP/Contents/MacOS/Sundown" "$APP/Contents/MacOS/sundown-hook" | grep -q "/Users/"; then
-    fail "The build contains a home folder path."
-fi
+PATHS="$(strings "$APP/Contents/MacOS/Sundown" "$APP/Contents/MacOS/sundown-hook" | grep -c "/Users/" || true)"
+[ "$PATHS" = "0" ] || fail "The build contains $PATHS home folder path(s)."
 ok "No home folder paths in the build"
 
 if [ -n "${NOTARY_PROFILE:-}" ]; then
