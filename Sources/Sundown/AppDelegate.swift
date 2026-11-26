@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         Prefs.adoptOldSettings()
         NSApp.mainMenu = buildMenu()
         DebugCapture.installIfRequested()
+        ScreenshotTour.startIfRequested(self)
         TripRenderer.warmUp()
         SessionWindowController.removeStaleSockets()
         NotificationCenter.default.addObserver(forName: .sundownFontChanged, object: nil, queue: .main) { [weak self] _ in
@@ -75,13 +76,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         return true
     }
 
+    /// For the screenshot tour: the newest session window, and the start window.
+    var newestSession: SessionWindowController? { sessions.last }
+    var startWindow: NSWindow? { chooser }
+
     // MARK: Windows
 
     /// Opens a session in its own window, or as a tab of `host` when one is given.
-    func openSession(folder: URL, loadout: Loadout, tabOf host: NSWindow? = nil) {
+    func openSession(folder: URL, loadout: Loadout, tabOf host: NSWindow? = nil, remember: Bool = true) {
         RecentFolders.add(folder)
         chooserState.menu = nil
-        let controller = SessionWindowController(folder: folder, loadout: loadout, store: store, remember: host == nil)
+        let controller = SessionWindowController(folder: folder, loadout: loadout, store: store, remember: remember && host == nil)
         controller.onClose = { [weak self] closed in self?.sessions.removeAll { $0 === closed } }
         sessions.append(controller)
         if let host, let window = controller.window {

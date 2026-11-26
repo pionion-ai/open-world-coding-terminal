@@ -1092,10 +1092,11 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
     }
 
     /// The window's own contents as an image. Drawn by the app from its own views; nothing of the screen is captured.
-    private func windowPicture() -> CGImage? {
+    func windowPicture() -> CGImage? {
         guard let view = window?.contentView else { return nil }
         var text: WindowPicture.Text?
-        if let terminal, terminalRows > 0 {
+        // The text is written on top of the picture, so it is left out while a menu covers the terminal.
+        if let terminal, terminalRows > 0, !model.overlayOpen {
             // The terminal's text is read by selecting everything for an instant and letting go again.
             terminal.selectAll()
             let everything = terminal.getSelection() ?? ""
