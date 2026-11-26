@@ -234,7 +234,7 @@ enum Snapshot {
         } }.frame(height: 360).background(Theme.background), "emblems", in: folder)
 
         // The trip is drawn on the GPU, so its stills come straight from the renderer.
-        if let trip = TripRenderer() {
+        if let trip = TripRenderer.make() {
             func write(_ frame: TripRenderer.Frame, _ name: String) {
                 guard let image = trip.still(frame, size: CGSize(width: 1240, height: 760)), let tiff = image.tiffRepresentation,
                       let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return }

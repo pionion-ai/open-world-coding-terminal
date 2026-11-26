@@ -463,6 +463,10 @@ final class TripRenderer: NSObject, MTKViewDelegate {
     /// The window as it was, or a single black pixel when there is nothing to melt.
     private var page: MTLTexture?
     private var hasPage = false
+    /// When the first frame was actually drawn: the opening is timed from here, so a slow start cannot eat it.
+    private var firstDrawn: Date?
+    /// Set when the view has gone, so a listener that arrives late is turned straight off.
+    var closed = false
 
     /// Gives the renderer the picture the trip opens on.
     func setPage(_ image: CGImage?) {
@@ -490,19 +494,37 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         hasPage = true
     }
 
-    init?(device: MTLDevice? = MTLCreateSystemDefaultDevice()) {
-        guard let device, let queue = device.makeCommandQueue() else { return nil }
+    /// The compiled shader, shared by every trip. Compiling takes a noticeable moment, so it is
+    /// done once, ahead of time, and never while a trip is trying to start.
+    private static let compiled: (device: MTLDevice, pipeline: MTLRenderPipelineState)? = {
+        guard let device = MTLCreateSystemDefaultDevice() else { return nil }
         do {
             let library = try device.makeLibrary(source: TripShader.source, options: nil)
             let descriptor = MTLRenderPipelineDescriptor()
             descriptor.vertexFunction = library.makeFunction(name: "trip_vertex")
             descriptor.fragmentFunction = library.makeFunction(name: "trip_fragment")
             descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
-            pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
+            return (device, try device.makeRenderPipelineState(descriptor: descriptor))
         } catch {
             NSLog("Sundown: the trip shader did not compile: \(error)")
             return nil
         }
+    }()
+
+    /// Compiles the shader in the background so the first trip starts at once.
+    static func warmUp() {
+        DispatchQueue.global(qos: .utility).async { _ = compiled }
+    }
+
+    override init() { fatalError("use TripRenderer.make()") }
+
+    static func make() -> TripRenderer? {
+        guard let compiled, let queue = compiled.device.makeCommandQueue() else { return nil }
+        return TripRenderer(device: compiled.device, pipeline: compiled.pipeline, queue: queue)
+    }
+
+    private init(device: MTLDevice, pipeline: MTLRenderPipelineState, queue: MTLCommandQueue) {
+        self.pipeline = pipeline
         self.device = device
         self.queue = queue
         super.init()
@@ -543,7 +565,7 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         let now = Date()
         direct(at: now)
         // With a picture to melt there is nothing to fade in from: the trip starts as the window itself.
-        var fade = Self.fade(session, at: now)
+        var fade = Self.fade(TripSession(start: firstDrawn ?? now, ending: session.ending), at: now)
         if hasPage, session.ending == nil { fade = 1 }
         encode(into: pass, buffer: buffer, frame: frame, fade: fade, size: view.drawableSize)
         buffer.present(drawable)
@@ -555,7 +577,8 @@ final class TripRenderer: NSObject, MTKViewDelegate {
     private func direct(at now: Date) {
         let dt = Float(min(0.1, lastFrame.map { now.timeIntervalSince($0) } ?? 0))
         lastFrame = now
-        let since = now.timeIntervalSince(session.start)
+        if firstDrawn == nil { firstDrawn = now }
+        let since = now.timeIntervalSince(firstDrawn ?? now)
         let ease = min(1, dt * 1.2)
         frame.intro = hasPage ? Float(min(1, since / Self.introSeconds)) : 1
         frame.introTime = Float(since)
@@ -674,13 +697,24 @@ private struct TripCanvas: NSViewRepresentable {
     var control: TripControl
 
     func makeCoordinator() -> TripRenderer? {
-        let renderer = TripRenderer()
+        let renderer = TripRenderer.make()
         renderer?.control = control
         renderer?.setPage(control.snapshot)
         // Listening happens only if the person said yes to it, starts with the trip and stops with it.
-        if Prefs.tripFollowsSound == true {
-            let tap = AudioTap()
-            if tap.start() { renderer?.audio = tap }
+        // Setting it up can take a moment (and macOS may stop to ask permission), so it happens
+        // off to the side while the picture is already moving.
+        if Prefs.tripFollowsSound == true, let renderer {
+            DispatchQueue.global(qos: .userInitiated).async { [weak renderer] in
+                let tap = AudioTap()
+                let started = tap.start()
+                DispatchQueue.main.async {
+                    guard started, let renderer, !renderer.closed else {
+                        tap.stop()
+                        return
+                    }
+                    renderer.audio = tap
+                }
+            }
         }
         return renderer
     }
@@ -701,6 +735,7 @@ private struct TripCanvas: NSViewRepresentable {
 
     static func dismantleNSView(_ view: MTKView, coordinator: TripRenderer?) {
         view.delegate = nil
+        coordinator?.closed = true
         coordinator?.audio?.stop()
     }
 }

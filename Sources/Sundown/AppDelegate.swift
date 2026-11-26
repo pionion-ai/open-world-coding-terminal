@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         Prefs.adoptOldSettings()
         NSApp.mainMenu = buildMenu()
         DebugCapture.installIfRequested()
+        TripRenderer.warmUp()
         SessionWindowController.removeStaleSockets()
         NotificationCenter.default.addObserver(forName: .sundownFontChanged, object: nil, queue: .main) { [weak self] _ in
             self?.sessions.forEach { $0.reloadFont() }
