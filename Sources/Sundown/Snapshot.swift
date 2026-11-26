@@ -194,6 +194,9 @@ enum Snapshot {
         stashWindow(stash(showing: "key-ctrl-b"), width: 800, height: 600, name: "stash-medium")
         stashWindow(stash(showing: "diff"), width: 560, height: 420, name: "stash-narrow")
         stashWindow(stash(showing: "trick-bang"), width: 1240, height: 760, name: "stash-tricks")
+        for (id, name) in [("subtask", "crew"), ("loop", "hustle"), ("key-shift-tab", "keys"), ("yours:deploy", "yours")] {
+            stashWindow(stash(showing: id), width: 1240, height: 760, name: "stash-class-\(name)")
+        }
 
         // Tip-off, acquired line and a queued pick in the bottom strip.
         let tipped = SessionModel(folder: working.folder)

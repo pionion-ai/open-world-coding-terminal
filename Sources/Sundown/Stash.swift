@@ -118,17 +118,18 @@ extension Weapon.Class {
 
     var art: NSImage? { Art.image("stash-\(rawValue)") }
 
-    /// How far down the picture its characters sit (0 top, 1 bottom), so a short banner crops around them.
-    var artFocus: CGFloat {
+    /// Where a short banner should look in the class picture: how far down its characters are
+    /// centred (0 top, 1 bottom), and how much the picture may be enlarged before they are cut.
+    var artCrop: (focus: CGFloat, zoom: CGFloat) {
         switch self {
-        case .getaway: return 0.56
-        case .crew: return 0.6
-        case .recon: return 0.5
-        case .heavy: return 0.52
-        case .hustle: return 0.55
-        case .keys: return 0.52
-        case .yours: return 0.62
-        case .tricks: return 0.58
+        case .getaway: return (0.68, 1.6)
+        case .crew: return (0.58, 1.22)
+        case .recon: return (0.44, 1.6)
+        case .heavy: return (0.6, 1.18)
+        case .hustle: return (0.6, 1.1)
+        case .keys: return (0.57, 1.12)
+        case .yours: return (0.66, 1.35)
+        case .tricks: return (0.66, 1.08)
         }
     }
 }
@@ -601,9 +602,10 @@ struct StashView: View {
                 // window, and is cropped around its characters; its left edge fades into the banner.
                 GeometryReader { geo in
                     let height = geo.size.height
-                    let width = min(geo.size.width, height * 21 / 9 * 1.75)
+                    let crop = weaponClass.artCrop
+                    let width = min(geo.size.width, height * 21 / 9 * crop.zoom)
                     let pictureHeight = width * 9 / 21
-                    let top = min(max(0, weaponClass.artFocus * pictureHeight - height / 2), max(0, pictureHeight - height))
+                    let top = min(max(0, crop.focus * pictureHeight - height / 2), max(0, pictureHeight - height))
                     Color(nsColor: NSColor(hex: 0x1B1040))
                     Image(nsImage: art).resizable().interpolation(.high)
                         .frame(width: width, height: pictureHeight).offset(y: -top)
@@ -624,7 +626,7 @@ struct StashView: View {
             }
             .padding(.leading, 18)
         }
-        .frame(height: 128)
+        .frame(height: 150)
         .clipShape(Rectangle())
         .overlay(Rectangle().stroke(Theme.ink, lineWidth: 2.5))
         .background(Rectangle().fill(weaponClass.color).offset(x: 5, y: 5))
