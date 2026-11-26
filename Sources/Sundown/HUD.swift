@@ -136,14 +136,18 @@ struct JobBand: View {
     var acceptTip: () -> Void = {}
     var dismissTip: () -> Void = {}
     var muteTip: () -> Void = {}
+    var toggleSize: () -> Void = {}
     @ObservedObject var arsenal = ArsenalStore.shared
 
     static let height: CGFloat = 44
+    /// Height in the normal view, with big labelled buttons.
+    static let tallHeight: CGFloat = 78
 
     private var stashHelp: String {
         guard !Prefs.stashPlain else { return "The Stash: every command (⌘J)" }
         let count = arsenal.progress.count(in: model.weapons)
-        return "The Stash: \(count.found) of \(count.total) found (⌘J)"
+        let level = Arsenal.level(xp: arsenal.progress.xp(in: model.weapons))
+        return "The Stash: level \(level.level), \(count.found) of \(count.total) found (⌘J)"
     }
 
     private var accent: Color {
@@ -166,12 +170,13 @@ struct JobBand: View {
                     BandButton(title: "RUN AGAIN", color: Theme.teal, action: runAgain)
                     BandButton(title: "CLOSE", color: Theme.pink, action: close)
                 } else {
+                    let big = model.bigBand
                     if !model.compact {
                         RadarView(blips: model.state.blips, working: model.state.phase == .working)
-                            .frame(width: 32, height: 32)
+                            .frame(width: big ? 50 : 32, height: big ? 50 : 32)
                     }
                     MascotView(activity: model.state.activity, celebrating: model.banner != nil, hopUntil: model.hopUntil, stumbleUntil: model.stumbleUntil)
-                        .frame(width: 48, height: 40)
+                        .frame(width: big ? 78 : 48, height: big ? 65 : 40)
                         .contentShape(Rectangle())
                         .onTapGesture(perform: openWheel)
                     // A tip-off, an acquired line or a short notice takes the job text's place.
@@ -179,15 +184,12 @@ struct JobBand: View {
                         TipChip(tip: tip, weapon: model.weapons.first { $0.id == tip.weaponID },
                                 short: model.windowWidth < (model.intelShown ? 1180 : 900), accept: acceptTip, dismiss: dismissTip, mute: muteTip)
                             .layoutPriority(1)
-                    } else if let acquired = model.acquired {
-                        AcquiredLine(text: acquired.text,
-                                     color: model.weapons.first { $0.id == acquired.weaponID }?.weaponClass.color ?? Theme.yellow)
                     } else if let notice = model.notice {
                         Text(notice).font(Theme.mono(12, weight: .bold)).foregroundStyle(Theme.orange).lineLimit(1)
                     } else {
-                        Text("NOW ▸").font(Theme.display(14)).foregroundStyle(Theme.pink).glow(Theme.pink, radius: 3).fixedSize()
+                        Text("NOW ▸").font(Theme.display(big ? 17 : 14)).foregroundStyle(Theme.pink).glow(Theme.pink, radius: 3).fixedSize()
                         Text(model.state.job)
-                            .font(Theme.mono(12.5, weight: .bold)).foregroundStyle(accent)
+                            .font(Theme.mono(big ? 14 : 12.5, weight: .bold)).foregroundStyle(accent)
                             .lineLimit(1).truncationMode(.middle)
                     }
                     Spacer(minLength: 0)
@@ -204,23 +206,100 @@ struct JobBand: View {
                         .buttonStyle(.plain).fixedSize()
                         .help("Will be typed \(model.queuedNote ?? "when Claude finishes this turn"). Click to cancel.")
                     }
-                    if let limit = model.state.fiveHour { LimitGauge(label: "5H", limit: limit) }
-                    if let limit = model.state.week { LimitGauge(label: "WEEK", limit: limit) }
-                    RadioButton(compact: !model.roomyBand, action: openRadio)
-                    if !model.plainShell {
-                        HUDButton(glyph: "◎", title: "COMMANDS", keys: "⌘K", color: Theme.pink, compact: !model.roomyBand, action: openWheel)
+                    // A tip needs the room more than the dials do while it is up.
+                    if model.tip == nil || model.windowWidth >= 1500 {
+                        if let limit = model.state.fiveHour { LimitGauge(label: "5H", limit: limit) }
+                        if let limit = model.state.week { LimitGauge(label: "WEEK", limit: limit) }
                     }
-                    HUDButton(glyph: "✦", title: "STASH", keys: "⌘J", color: Theme.yellow, compact: !model.roomyBand, help: stashHelp, action: openStash)
-                    HUDButton(glyph: "≡", title: "LOADOUT", keys: "⌘P", color: Theme.teal, compact: !model.roomyBand, action: openLoadout)
-                    HUDButton(glyph: "◧", title: "INTEL", keys: "⌘I", color: Theme.violet, compact: !model.roomyBand, action: toggleIntel)
+                    if big {
+                        DockButton(symbol: "radio.fill", title: "RADIO", keys: "⌘R", color: Theme.yellow,
+                                   help: "Radio: play, pause, skip and pick a station (⌘R)", action: openRadio)
+                        if !model.plainShell {
+                            DockButton(symbol: "circle.hexagongrid.fill", title: "COMMANDS", keys: "⌘K", color: Theme.pink,
+                                       help: "Command wheel: model, effort, mode, compact, clear, resume and your pins (⌘K)", action: openWheel)
+                        }
+                        DockButton(symbol: "shippingbox.fill", title: "STASH", keys: "⌘J", color: Theme.orange,
+                                   progress: Prefs.stashPlain ? nil : Arsenal.level(xp: arsenal.progress.xp(in: model.weapons)).fraction,
+                                   help: stashHelp, action: openStash)
+                        DockButton(symbol: "slider.horizontal.3", title: "LOADOUT", keys: "⌘P", color: Theme.teal,
+                                   help: "Loadout: restart Claude with another model, effort or permissions (⌘P)", action: openLoadout)
+                        DockButton(symbol: "sidebar.right", title: "INTEL", keys: "⌘I", color: Theme.violet, lit: model.intelWanted,
+                                   help: "Show or hide the Intel sidebar: mission, crew and map (⌘I)", action: toggleIntel)
+                    } else {
+                        RadioButton(compact: !model.roomyBand, action: openRadio)
+                        if !model.plainShell {
+                            HUDButton(glyph: "◎", title: "COMMANDS", keys: "⌘K", color: Theme.pink, compact: !model.roomyBand, action: openWheel)
+                        }
+                        HUDButton(glyph: "✦", title: "STASH", keys: "⌘J", color: Theme.yellow, compact: !model.roomyBand, help: stashHelp, action: openStash)
+                        HUDButton(glyph: "≡", title: "LOADOUT", keys: "⌘P", color: Theme.teal, compact: !model.roomyBand, action: openLoadout)
+                        HUDButton(glyph: "◧", title: "INTEL", keys: "⌘I", color: Theme.violet, compact: !model.roomyBand, action: toggleIntel)
+                    }
                     if model.plainShell {
                         Text("PLAIN SHELL").font(Theme.mono(10, weight: .bold)).tracking(1.5).foregroundStyle(Theme.dim).fixedSize()
+                    }
+                    if model.windowWidth >= 900 {
+                        Button(action: toggleSize) {
+                            Image(systemName: big ? "chevron.down" : "chevron.up").font(.system(size: 9, weight: .heavy))
+                                .foregroundStyle(Theme.text.opacity(0.7)).frame(width: 18, height: big ? 58 : 26)
+                                .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.08)))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).focusEffectDisabled()
+                        .help(big ? "Compact strip: small buttons" : "Normal strip: big buttons")
+                        .accessibilityLabel(big ? "Switch to compact strip" : "Switch to normal strip")
                     }
                 }
             }
             .padding(.horizontal, 14)
         }
-        .frame(height: Self.height)
+        .frame(height: model.bandHeight)
+    }
+}
+
+/// A big labelled button in the normal bottom strip: picture, name and shortcut.
+struct DockButton: View {
+    var symbol: String
+    var title: String
+    var keys: String
+    var color: Color
+    /// Shown as switched on (the Intel sidebar is open).
+    var lit = false
+    /// A thin bar along the bottom: progress through the current level.
+    var progress: Double?
+    var help: String
+    var action: () -> Void
+    @State private var hovering = false
+
+    private var name: String { NSImage(systemSymbolName: symbol, accessibilityDescription: nil) == nil ? "square.grid.2x2.fill" : symbol }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: name).font(.system(size: 21, weight: .heavy)).frame(height: 25)
+                    .foregroundStyle(hovering ? Theme.background : color)
+                    .glow(hovering ? .clear : color, radius: 3)
+                Text(title).font(Theme.display(10.5)).tracking(0.8).foregroundStyle(hovering ? Theme.background : Theme.text)
+                Text(keys).font(Theme.mono(8.5, weight: .heavy)).foregroundStyle(hovering ? Theme.background.opacity(0.75) : color.opacity(0.9))
+            }
+            .frame(width: 84, height: 62)
+            .background(RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(hovering ? AnyShapeStyle(color)
+                               : AnyShapeStyle(LinearGradient(colors: [color.opacity(lit ? 0.38 : 0.22), color.opacity(0.06)], startPoint: .top, endPoint: .bottom))))
+            .overlay(alignment: .bottomLeading) {
+                if let progress {
+                    Capsule().fill(Theme.teal).frame(width: max(4, 72 * min(1, progress)), height: 3).padding(.leading, 6).padding(.bottom, 3)
+                }
+            }
+            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(color.opacity(lit || hovering ? 1 : 0.75), lineWidth: lit ? 2 : 1.4))
+            .glow(hovering ? color : .clear, radius: 6)
+            .scaleEffect(hovering ? 1.05 : 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).focusEffectDisabled().fixedSize()
+        .onHover { hovering = $0 }
+        .help(help)
+        .accessibilityLabel(help)
+        .animation(.spring(duration: 0.2), value: hovering)
     }
 }
 
@@ -315,6 +394,9 @@ struct OverlayView: View {
             }
             if let wipeout = model.wipeout, model.menu == nil {
                 WipeoutView(wipeout: wipeout).transition(.opacity)
+            }
+            if let celebration = model.celebration, !model.overlayOpen {
+                CelebrationView(card: celebration.card, start: celebration.start).transition(.opacity)
             }
             if let banner = model.banner, model.hudVisible {
                 BannerView(summary: banner)

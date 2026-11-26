@@ -61,8 +61,6 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
     /// The weapon the app itself just sent, so its first use can be celebrated.
     private var pendingAppFire: String?
     private var lastUse: (id: String, at: Date)?
-    private var lastAcquired = Date.distantPast
-    private var acquiredTimer: Timer?
     private var noticeTimer: Timer?
     /// After a fire, a still-held Return must not repeat into Claude.
     private var swallowReturnRepeats = false
@@ -159,7 +157,8 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
                                                  openStash: { [weak self] in self?.toggleStash(nil) },
                                                  acceptTip: { [weak self] in self?.acceptTip() },
                                                  dismissTip: { [weak self] in self?.leaveTip(dismissed: true) },
-                                                 muteTip: { [weak self] in self?.muteTip() }))
+                                                 muteTip: { [weak self] in self?.muteTip() },
+                                                 toggleSize: { [weak self] in self?.toggleBandSize(nil) }))
         let intel = NSHostingView(rootView: IntelView(model: model))
         let radioLine = NSHostingView(rootView: RadioLine(openDial: { [weak self] in self?.toggleRadio(nil) }))
         let overlay = PassthroughHostingView(rootView: OverlayView(model: model))
@@ -206,7 +205,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
             self.layoutRadioLine(visible: visible)
         }
 
-        jobBandHeight = job.heightAnchor.constraint(equalToConstant: JobBand.height)
+        jobBandHeight = job.heightAnchor.constraint(equalToConstant: model.bandHeight)
         let hugTitle = radioLine.topAnchor.constraint(equalTo: title.bottomAnchor)
         hugTitle.priority = .defaultLow
         if let guide = window.contentLayoutGuide as? NSLayoutGuide {
@@ -375,6 +374,8 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         model.wheel = nil
         model.stash = nil
         model.tip = nil
+        model.celebration = nil
+        celebrationQueue = []
         model.insightsNudge = false
         inputLine = InputLine()
         tipEngine = TipEngine()
@@ -386,6 +387,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         if !wantsShell { arsenal.update { $0.sessionStarted(at: Date()) } }
         let view = installTerminal()
         model.ended = nil
+        if jobBandHeight != nil { layoutBand() }
         model.state = SessionState()
         model.banner = nil
 
@@ -623,6 +625,24 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         guard let width = window?.frame.width, width != model.windowWidth else { return }
         model.windowWidth = width
         layoutIntel()
+        layoutBand()
+    }
+
+    /// Keeps the bottom strip's height in step with its view (normal or compact) and the window's width.
+    private func layoutBand() {
+        let height = model.hudVisible ? model.bandHeight : 0
+        if jobBandHeight.constant != height { jobBandHeight.constant = height }
+    }
+
+    /// Normal (big labelled buttons) or compact (slim) bottom strip, for every window.
+    @objc func toggleBandSize(_ sender: Any?) {
+        Prefs.compactBand.toggle()
+        NotificationCenter.default.post(name: .sundownBandChanged, object: nil)
+    }
+
+    func reloadBand() {
+        model.bandCompact = Prefs.compactBand
+        layoutBand()
     }
 
     private func showBanner(_ turn: TurnSummary) {
@@ -875,6 +895,8 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
     private func closeStash() {
         guard model.stash != nil else { return }
         model.stash = nil
+        // Cards read or marked in the Stash may have earned a level or an achievement.
+        celebrate(from: arsenal.progress)
         window?.makeFirstResponder(terminal)
     }
 
@@ -958,25 +980,71 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         // The key tracker and the prompt hook can both report the same use.
         if let last = lastUse, last.id == weapon.id, Date().timeIntervalSince(last.at) < 5 { return }
         lastUse = (weapon.id, Date())
-        var first = false
-        arsenal.update { first = $0.recordUse(weapon.id, in: model.weapons) }
-        let byApp = pendingAppFire == weapon.id
-        if byApp { pendingAppFire = nil }
-        // Typing a command you already know is recorded quietly; only a first fire from the app is celebrated.
-        if first && byApp { showAcquired(weapon) }
+        let before = arsenal.progress
+        arsenal.update { $0.recordUse(weapon.id, in: model.weapons) }
+        if pendingAppFire == weapon.id { pendingAppFire = nil }
+        celebrate(from: before, weapon: weapon)
     }
 
-    private func showAcquired(_ weapon: Weapon) {
-        let now = Date()
-        guard !Prefs.stashPlain, model.hudVisible, now >= Prefs.quietUntil, now.timeIntervalSince(lastAcquired) >= 180 else { return }
-        lastAcquired = now
-        var text = "WEAPON ACQUIRED · \(weapon.name)"
-        if case .keys = weapon.fire { text += " · NEXT TIME \(weapon.label.uppercased())" }
-        else if let key = weapon.key { text += " · NEXT TIME \(key.uppercased())" }
-        model.acquired = (text, weapon.id)
-        Announce.say("Weapon acquired: \(weapon.name)")
-        acquiredTimer?.invalidate()
-        acquiredTimer = Timer.scheduledTimer(withTimeInterval: 2.2, repeats: false) { [weak self] _ in self?.model.acquired = nil }
+    // MARK: Celebrations
+
+    private var celebrationQueue: [CelebrationCard] = []
+    private var celebrationTimer: Timer?
+
+    private func levelBar(_ progress: ArsenalProgress) -> LevelInfo { Arsenal.level(xp: progress.xp(in: model.weapons)) }
+
+    /// Queues the celebrations a change in progress has earned: first use, a star, a level, achievements.
+    private func celebrate(from before: ArsenalProgress, weapon: Weapon? = nil) {
+        guard !Prefs.stashPlain else { return }
+        let after = arsenal.progress
+        let was = levelBar(before), now = levelBar(after)
+        let gained = after.xp(in: model.weapons) - before.xp(in: model.weapons)
+        // Within one level the bar grows; across a level it fills, and the level card shows the rest.
+        let to = now.level > was.level ? 1 : now.fraction
+        if let weapon {
+            let color = weapon.weaponClass.color
+            if before.useCount(weapon.id) == 0 {
+                var how = weapon.label
+                if case .keys = weapon.fire {} else if let key = weapon.key { how += "  ·  next time \(key)" }
+                celebrationQueue.append(CelebrationCard(kicker: "WEAPON ACQUIRED", title: weapon.name, subtitle: how, symbol: weapon.symbol,
+                                                        color: color, level: was.level, xpFrom: was.fraction, xpTo: to, gain: "+\(gained) XP"))
+            } else if after.stars(weapon.id) > before.stars(weapon.id) {
+                let stars = after.stars(weapon.id)
+                celebrationQueue.append(CelebrationCard(kicker: String(repeating: "★ ", count: stars) + "STAR EARNED", title: weapon.name,
+                                                        subtitle: "Used \(after.useCount(weapon.id)) times", symbol: "star.fill", color: Theme.yellow,
+                                                        level: was.level, xpFrom: was.fraction, xpTo: to, gain: "+\(gained) XP"))
+            }
+        }
+        if now.level > after.celebratedLevel {
+            celebrationQueue.append(CelebrationCard(kicker: "LEVEL UP", title: "LEVEL \(now.level)",
+                                                    subtitle: "Rank: \(Arsenal.ranks[after.rank(in: model.weapons)].capitalized)", symbol: "arrow.up.circle.fill",
+                                                    color: Theme.teal, level: now.level, xpFrom: 0, xpTo: now.fraction, gain: nil))
+            arsenal.update { $0.celebratedLevel = now.level }
+        }
+        let earned = Achievement.pending(after, in: model.weapons)
+        for achievement in earned {
+            celebrationQueue.append(CelebrationCard(kicker: "ACHIEVEMENT UNLOCKED", title: achievement.title, subtitle: achievement.detail,
+                                                    symbol: achievement.symbol, color: Theme.violet, level: now.level,
+                                                    xpFrom: now.fraction, xpTo: now.fraction, gain: nil))
+        }
+        if !earned.isEmpty { arsenal.update { $0.celebrated.formUnion(earned.map(\.rawValue)) } }
+        // A long backlog would be a nuisance: keep the first few.
+        if celebrationQueue.count > 4 { celebrationQueue.removeLast(celebrationQueue.count - 4) }
+        playNextCelebration()
+    }
+
+    private func playNextCelebration() {
+        guard model.celebration == nil, !celebrationQueue.isEmpty else { return }
+        // Wait while a menu is open or the HUD is hidden; the one-second tick tries again.
+        guard !model.overlayOpen, model.hudVisible, model.ended == nil, Date() >= Prefs.quietUntil else { return }
+        let card = celebrationQueue.removeFirst()
+        model.celebration = ActiveCelebration(card: card, start: Date())
+        Announce.say("\(card.kicker.replacingOccurrences(of: "★ ", with: "")): \(card.title). \(card.subtitle)")
+        celebrationTimer?.invalidate()
+        celebrationTimer = Timer.scheduledTimer(withTimeInterval: CelebrationView.duration, repeats: false) { [weak self] _ in
+            self?.model.celebration = nil
+            self?.playNextCelebration()
+        }
     }
 
     private func showNotice(_ text: String) {
@@ -1007,7 +1075,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
     /// A tip waits while something else has the person's attention, and never shows in a background tab.
     private var tipsBlocked: Bool {
         if !Prefs.tipsEnabled || Date() < Prefs.quietUntil || model.ended != nil || model.plainShell || !model.hudVisible { return true }
-        if model.overlayOpen || model.banner != nil || model.acquired != nil || model.notice != nil || model.wipeout != nil { return true }
+        if model.overlayOpen || model.banner != nil || model.celebration != nil || model.notice != nil || model.wipeout != nil { return true }
         if model.state.phase == .waitingOnUser || model.state.phase == .noSignal { return true }
         if model.phone != nil && !model.phoneMinimized { return true }
         return IntroGate.shared.isShowing || window?.isKeyWindow != true
@@ -1015,6 +1083,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
 
     private func tick() {
         let now = Date()
+        playNextCelebration()
         if model.tip != nil, let expires = tipExpires, now >= expires { leaveTip(dismissed: false) }
         guard model.tip == nil, !tipsBlocked else { return }
         if let id = arsenal.progress.tipNext, now.timeIntervalSince(sessionStartedAt) > 20, model.state.phase == .idle,
@@ -1055,6 +1124,9 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
     func acceptTip() {
         guard let tip = model.tip else { return }
         leaveTip(dismissed: false)
+        let before = arsenal.progress
+        arsenal.update { $0.tipsAccepted += 1 }
+        celebrate(from: before)
         guard tip.action != .none, let weapon = model.weapons.first(where: { $0.id == tip.weaponID }) else { return }
         fire(weapon)
     }
@@ -1104,7 +1176,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
 
     @objc func toggleHUD(_ sender: Any?) {
         model.hudVisible.toggle()
-        jobBandHeight.constant = model.hudVisible ? JobBand.height : 0
+        jobBandHeight.constant = model.hudVisible ? model.bandHeight : 0
         jobBand.isHidden = !model.hudVisible
         if !model.hudVisible {
             dismissBanner()
@@ -1154,6 +1226,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         DispatchQueue.main.async { [weak self] in
             guard let self, source === self.terminal else { return }
             self.model.ended = .exited(exitCode)
+            self.layoutBand()
             self.clearPhone()
             // 130 and 143 are the user ending Claude with Ctrl-C or the window closing it.
             let code = exitCode ?? 0
@@ -1188,7 +1261,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         pruneTimer?.invalidate()
         tipTimer?.invalidate()
         queueTimer?.invalidate()
-        acquiredTimer?.invalidate()
+        celebrationTimer?.invalidate()
         noticeTimer?.invalidate()
         bannerTimer?.invalidate()
         phoneTimer?.invalidate()
@@ -1202,6 +1275,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
 
 extension Notification.Name {
     static let sundownFontChanged = Notification.Name("SundownFontChanged")
+    static let sundownBandChanged = Notification.Name("SundownBandChanged")
 }
 
 /// Tells the user Claude is waiting when Sundown is not the front app.

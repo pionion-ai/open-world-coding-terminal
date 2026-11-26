@@ -14,6 +14,12 @@ extension Prefs {
         set { UserDefaults.standard.set(newValue, forKey: "stashPlain") }
     }
 
+    /// The bottom strip as the slim row of small round buttons, instead of the big labelled ones.
+    static var compactBand: Bool {
+        get { UserDefaults.standard.bool(forKey: "compactBand") }
+        set { UserDefaults.standard.set(newValue, forKey: "compactBand") }
+    }
+
     /// Tips and acquired lines stay quiet until this moment ("Quiet for an Hour").
     static var quietUntil: Date {
         get { Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "quietUntil")) }
@@ -457,6 +463,14 @@ struct StashView: View {
                 if !narrow {
                     Text("RANK: \(Arsenal.ranks[store.progress.rank(in: model.weapons)])").font(Theme.mono(11, weight: .heavy)).tracking(1.5)
                         .foregroundStyle(Theme.yellow)
+                    let level = Arsenal.level(xp: store.progress.xp(in: model.weapons))
+                    Text("LVL \(level.level)").font(Theme.display(13)).foregroundStyle(Theme.pink)
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.14))
+                        Capsule().fill(Theme.teal).frame(width: max(4, 90 * level.fraction))
+                    }
+                    .frame(width: 90, height: 7)
+                    Text("\(level.into)/\(level.needed) XP").font(Theme.mono(9.5, weight: .heavy)).foregroundStyle(Theme.text.opacity(0.7))
                 }
             }
         }
@@ -940,27 +954,6 @@ struct TipChip: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Tip-off: \(tip.text)")
-    }
-}
-
-/// "Weapon acquired", in the job text's place for a moment.
-struct AcquiredLine: View {
-    var text: String
-    var color: Color
-    @State private var arrived = false
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text("◆").font(.system(size: 12, weight: .heavy)).foregroundStyle(color)
-            Text(text).font(Theme.display(13)).tracking(1.2).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.7)
-        }
-        .padding(.horizontal, 12).frame(height: 30)
-        .background(Slant().fill(LinearGradient(colors: [color.opacity(arrived ? 0.35 : 0.95), Theme.pink.opacity(arrived ? 0.2 : 0.8)],
-                                                startPoint: .leading, endPoint: .trailing)))
-        .glow(color, radius: arrived ? 3 : 10)
-        .offset(x: arrived ? 0 : -30).opacity(arrived ? 1 : 0)
-        .onAppear { withAnimation(.spring(duration: 0.45)) { arrived = true } }
-        .accessibilityLabel(text)
     }
 }
 

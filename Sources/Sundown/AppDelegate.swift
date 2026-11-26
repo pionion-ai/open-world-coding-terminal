@@ -23,6 +23,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         NotificationCenter.default.addObserver(forName: .sundownFontChanged, object: nil, queue: .main) { [weak self] _ in
             self?.sessions.forEach { $0.reloadFont() }
         }
+        NotificationCenter.default.addObserver(forName: .sundownBandChanged, object: nil, queue: .main) { [weak self] _ in
+            self?.sessions.forEach { $0.reloadBand() }
+        }
 
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             if IntroGate.shared.isShowing {
@@ -292,6 +295,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             add(menu, "Show or Hide Intel", #selector(SessionWindowController.toggleIntel(_:)), "i")
             add(menu, "Phone Calls From Helpers", #selector(SessionWindowController.togglePhoneCalls(_:)))
             add(menu, "Show or Hide HUD", #selector(SessionWindowController.toggleHUD(_:)), "u", modifiers: [.command, .shift])
+            add(menu, "Compact Bottom Strip", #selector(SessionWindowController.toggleBandSize(_:)), "b", modifiers: [.command, .shift])
             menu.addItem(.separator())
             add(menu, "Bigger Text", #selector(SessionWindowController.biggerText(_:)), "+")
             add(menu, "Smaller Text", #selector(SessionWindowController.smallerText(_:)), "-")
@@ -335,6 +339,8 @@ extension SessionWindowController: NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(togglePhoneCalls(_:)) {
             menuItem.state = Prefs.phoneEnabled ? .on : .off
+        } else if menuItem.action == #selector(toggleBandSize(_:)) {
+            menuItem.state = Prefs.compactBand ? .on : .off
         }
         return true
     }

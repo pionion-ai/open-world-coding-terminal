@@ -54,6 +54,15 @@ enum Snapshot {
         }
 
         save(window(working), "window-working", in: folder)
+        let slim = SessionModel(folder: working.folder)
+        slim.state = working.state
+        slim.bandCompact = true
+        save(window(slim, height: 300), "window-compact-strip", in: folder)
+        let wideBig = SessionModel(folder: working.folder)
+        wideBig.state = working.state
+        wideBig.windowWidth = 1240
+        wideBig.bandCompact = false
+        save(window(wideBig, width: 1240, height: 300), "window-normal-strip", in: folder)
         save(window(working, banner: done.lastTurn), "window-job-done", in: folder)
         save(window(waiting, width: 640, height: 400), "window-your-move-narrow", in: folder)
         save(window(silent), "window-no-signal", in: folder)
@@ -189,10 +198,23 @@ enum Snapshot {
         let gained = SessionModel(folder: working.folder)
         gained.state = working.state
         gained.weapons = weapons
-        gained.acquired = ("WEAPON ACQUIRED · REWIND · NEXT TIME ESC ESC", "rewind")
         gained.queued = "/context"
         gained.queuedNote = "when the prompt is empty"
-        save(window(gained, width: 1000, height: 260), "acquired", in: folder)
+        save(window(gained, width: 1000, height: 260), "queued-waiting", in: folder)
+        let cards = [
+            ("celebrate-acquired", CelebrationCard(kicker: "WEAPON ACQUIRED", title: "REWIND", subtitle: "/rewind  ·  next time Esc Esc",
+                                                   symbol: "arrow.uturn.backward.circle.fill", color: Theme.pink, level: 3, xpFrom: 0.35, xpTo: 0.72, gain: "+75 XP")),
+            ("celebrate-level", CelebrationCard(kicker: "LEVEL UP", title: "LEVEL 4", subtitle: "Rank: Fixer", symbol: "arrow.up.circle.fill",
+                                                color: Theme.teal, level: 4, xpFrom: 0, xpTo: 0.2, gain: nil)),
+            ("celebrate-achievement", CelebrationCard(kicker: "ACHIEVEMENT UNLOCKED", title: Achievement.halfway.title, subtitle: Achievement.halfway.detail,
+                                                      symbol: Achievement.halfway.symbol, color: Theme.violet, level: 5, xpFrom: 0.5, xpTo: 0.5, gain: nil)),
+        ]
+        for (name, card) in cards {
+            for (suffix, time) in [("-early", 0.3), ("", 1.5)] {
+                save(ZStack { window(working, width: 1240, height: 700); CelebrationView(card: card, start: now, fixedTime: time).padding(.top, TitleBand.height) }
+                    .frame(width: 1240, height: 700).clipped(), name + suffix, in: folder)
+            }
+        }
         save(HStack(spacing: 0) { ForEach(Weapon.Class.allCases, id: \.self) { c in
             VStack(spacing: 6) { ForEach(weapons.filter { $0.weaponClass == c }.prefix(9)) { w in
                 HStack(spacing: 6) { Emblem(symbol: w.symbol, color: c.color, size: 30); Text(w.name).font(Theme.mono(8)).foregroundStyle(Theme.text).frame(width: 90, alignment: .leading) }

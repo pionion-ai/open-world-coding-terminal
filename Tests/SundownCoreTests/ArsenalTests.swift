@@ -247,6 +247,49 @@ final class ArsenalTests: XCTestCase {
         XCTAssertNil(Arsenal.weaponOfTheDay(in: all, progress: progress, day: 100))
     }
 
+    // MARK: Levels and achievements
+
+    func testLevels() {
+        XCTAssertEqual(Arsenal.level(xp: 0), LevelInfo(level: 1, into: 0, needed: 100))
+        XCTAssertEqual(Arsenal.level(xp: 99).level, 1)
+        XCTAssertEqual(Arsenal.level(xp: 100), LevelInfo(level: 2, into: 0, needed: 150))
+        XCTAssertEqual(Arsenal.level(xp: 250).level, 3)
+        XCTAssertEqual(Arsenal.level(xp: 300), LevelInfo(level: 3, into: 50, needed: 200))
+        XCTAssertEqual(Arsenal.level(xp: 300).fraction, 0.25)
+    }
+
+    func testXPComesFromFindsUsesStarsAndTips() {
+        var progress = ArsenalProgress()
+        XCTAssertEqual(progress.xp(in: all), 0)
+        progress.recordUse("diff", in: all)
+        XCTAssertEqual(progress.xp(in: all), 40 + 5 + 30, "found, one use, first star")
+        for _ in 0..<40 { progress.recordUse("diff", in: all) }
+        XCTAssertEqual(progress.xp(in: all), 40 + 100 + 90, "uses stop paying after twenty")
+        progress.tipsAccepted = 2
+        XCTAssertEqual(progress.xp(in: all), 230 + 30)
+        progress.markRead("clear", in: all)
+        XCTAssertEqual(progress.xp(in: all), 260 + 40, "reading a risky card pays as a find, with no need to fire it")
+    }
+
+    func testAchievements() {
+        var progress = ArsenalProgress()
+        XCTAssertTrue(Achievement.pending(progress, in: all).isEmpty)
+        progress.recordUse("diff", in: all)
+        XCTAssertEqual(Achievement.pending(progress, in: all), [.firstShot])
+        progress.celebrated.insert("firstShot")
+        XCTAssertTrue(Achievement.pending(progress, in: all).isEmpty, "each is celebrated once")
+        for weapon in all where weapon.weaponClass == .keys { progress.recordUse(weapon.id, in: all) }
+        XCTAssertEqual(Achievement.pending(progress, in: all), [.keys])
+        for _ in 0..<20 { progress.recordUse("diff", in: all) }
+        XCTAssertTrue(Achievement.pending(progress, in: all).contains(.sharpshooter))
+        for weapon in all.filter({ $0.weaponClass.counts }).prefix(22) { progress.recordUse(weapon.id, in: all) }
+        let pending = Achievement.pending(progress, in: all)
+        XCTAssertTrue(pending.contains(.collector) && pending.contains(.halfway))
+        progress.tipsAccepted = 3
+        XCTAssertTrue(Achievement.pending(progress, in: all).contains(.tipTaker))
+        XCTAssertEqual(Achievement.getaway.detail, "Found every Getaway weapon")
+    }
+
     // MARK: Tips
 
     private func signals(_ change: (inout TipSignals) -> Void) -> TipSignals {

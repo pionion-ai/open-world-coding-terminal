@@ -46,8 +46,8 @@ final class SessionModel: ObservableObject {
     @Published var stash: StashModel?
     /// The tip-off showing in the bottom strip.
     @Published var tip: ActiveTip?
-    /// "Weapon acquired" line showing in the bottom strip, with the weapon it is for.
-    @Published var acquired: (text: String, weaponID: String)?
+    /// The celebration playing over the terminal.
+    @Published var celebration: ActiveCelebration?
     /// A short refusal ("Works while Claude is running something") shown in the bottom strip.
     @Published var notice: String?
     /// The weapons this session's Stash and tips know, with the user's own commands.
@@ -67,6 +67,11 @@ final class SessionModel: ObservableObject {
     var intelShown: Bool { intelWanted && hudVisible && windowWidth >= Self.intelMinimumWindow }
     /// The bottom strip spells out its button titles only when there is room.
     var roomyBand: Bool { windowWidth >= 1280 }
+    /// The person chose the slim bottom strip.
+    @Published var bandCompact = Prefs.compactBand
+    /// The tall strip with big labelled buttons; narrow windows always get the slim one.
+    var bigBand: Bool { !bandCompact && windowWidth >= 1100 && ended == nil }
+    var bandHeight: CGFloat { bigBand ? JobBand.tallHeight : JobBand.height }
 
     /// Narrow windows drop the radar and the model name.
     var compact: Bool { columns < 90 }

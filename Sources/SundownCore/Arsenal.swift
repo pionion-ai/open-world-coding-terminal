@@ -416,6 +416,11 @@ public struct ArsenalProgress: Codable, Equatable, Sendable {
     public var recentTips: [RecentTip] = []
     /// A weapon the person asked to be tipped about in their next session.
     public var tipNext: String?
+    public var tipsAccepted = 0
+    /// Achievements already celebrated, by id.
+    public var celebrated: Set<String> = []
+    /// The highest level already celebrated.
+    public var celebratedLevel = 1
 
     public init() {}
 
@@ -435,6 +440,9 @@ public struct ArsenalProgress: Codable, Equatable, Sendable {
         lastInsights = try c.decodeIfPresent(Date.self, forKey: .lastInsights)
         recentTips = try c.decodeIfPresent([RecentTip].self, forKey: .recentTips) ?? []
         tipNext = try c.decodeIfPresent(String.self, forKey: .tipNext)
+        tipsAccepted = try c.decodeIfPresent(Int.self, forKey: .tipsAccepted) ?? 0
+        celebrated = try c.decodeIfPresent(Set<String>.self, forKey: .celebrated) ?? []
+        celebratedLevel = try c.decodeIfPresent(Int.self, forKey: .celebratedLevel) ?? 1
     }
 
     public func useCount(_ id: String) -> Int { uses[id] ?? 0 }
@@ -510,11 +518,109 @@ public struct ArsenalProgress: Codable, Equatable, Sendable {
         if firstSession == nil { firstSession = now }
     }
 
+    /// Experience points, worked out from what has been found and used; nothing extra is stored.
+    /// 40 for each weapon found, 5 for each use up to twenty per weapon, 30 for each star, 15 for each tip taken.
+    public func xp(in weapons: [Weapon]) -> Int {
+        var total = tipsAccepted * 15
+        for weapon in weapons where weapon.available && weapon.fire != .note {
+            if isFound(weapon) { total += 40 }
+            total += min(20, useCount(weapon.id)) * 5 + stars(weapon.id) * 30
+        }
+        return total
+    }
+
     /// The /insights nudge: after ten sessions over at least two weeks, then monthly.
     public func insightsDue(now: Date) -> Bool {
         guard sessions >= 10, let first = firstSession, now.timeIntervalSince(first) >= 14 * 86400 else { return false }
         if let last = lastInsights { return now.timeIntervalSince(last) >= 30 * 86400 }
         return true
+    }
+}
+
+// MARK: Levels and achievements
+
+public struct LevelInfo: Equatable, Sendable {
+    public var level: Int
+    /// Points earned inside this level, and how many the level takes.
+    public var into: Int
+    public var needed: Int
+    public var fraction: Double { needed > 0 ? Double(into) / Double(needed) : 0 }
+}
+
+extension Arsenal {
+    /// Level 1 takes 100 points; each level after takes 50 more than the last.
+    public static func level(xp: Int) -> LevelInfo {
+        var level = 1, left = max(0, xp), needed = 100
+        while left >= needed {
+            left -= needed
+            level += 1
+            needed += 50
+        }
+        return LevelInfo(level: level, into: left, needed: needed)
+    }
+}
+
+public enum Achievement: String, CaseIterable, Sendable {
+    case firstShot, collector, halfway, sharpshooter, tipTaker, getaway, crew, recon, heavy, hustle, keys
+
+    private var weaponClass: Weapon.Class? { Weapon.Class(rawValue: rawValue) }
+
+    public var title: String {
+        switch self {
+        case .firstShot: return "FIRST SHOT"
+        case .collector: return "COLLECTOR"
+        case .halfway: return "HALFWAY TO JAFFA"
+        case .sharpshooter: return "SHARPSHOOTER"
+        case .tipTaker: return "GOOD LISTENER"
+        case .getaway: return "CLEAN GETAWAY"
+        case .crew: return "CREW BOSS"
+        case .recon: return "EYES EVERYWHERE"
+        case .heavy: return "HEAVY HITTER"
+        case .hustle: return "SIDE HUSTLER"
+        case .keys: return "KEYMASTER"
+        }
+    }
+
+    public var detail: String {
+        switch self {
+        case .firstShot: return "Found your first weapon"
+        case .collector: return "Found ten weapons"
+        case .halfway: return "Found half the Stash"
+        case .sharpshooter: return "Three stars on one weapon"
+        case .tipTaker: return "Took three tip-offs"
+        default: return "Found every \(weaponClass?.title.capitalized ?? "") weapon"
+        }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .firstShot: return "scope"
+        case .collector: return "shippingbox.fill"
+        case .halfway: return "flag.fill"
+        case .sharpshooter: return "star.circle.fill"
+        case .tipTaker: return "ear.fill"
+        default: return "rosette"
+        }
+    }
+
+    public func earned(_ progress: ArsenalProgress, in weapons: [Weapon]) -> Bool {
+        let count = progress.count(in: weapons)
+        switch self {
+        case .firstShot: return count.found >= 1
+        case .collector: return count.found >= 10
+        case .halfway: return count.total > 0 && count.found * 2 >= count.total
+        case .sharpshooter: return weapons.contains { progress.stars($0.id) >= 3 }
+        case .tipTaker: return progress.tipsAccepted >= 3
+        default:
+            guard let weaponClass else { return false }
+            let inClass = progress.count(in: weapons, of: weaponClass)
+            return inClass.total > 0 && inClass.found == inClass.total
+        }
+    }
+
+    /// Achievements earned and not yet celebrated.
+    public static func pending(_ progress: ArsenalProgress, in weapons: [Weapon]) -> [Achievement] {
+        allCases.filter { !progress.celebrated.contains($0.rawValue) && $0.earned(progress, in: weapons) }
     }
 }
 
