@@ -49,6 +49,31 @@ final class SoundtrackTests: XCTestCase {
         XCTAssertNotNil(soundtrack.stats(title: "Song 1", artist: nil))
     }
 
+    func testListeningTimeComesFromThePlayersPosition() {
+        func playing(_ position: Double?, track: String = "Opus") -> NowPlaying {
+            NowPlaying(state: .playing, track: track, artist: "A", position: position, duration: 300)
+        }
+        XCTAssertEqual(Soundtrack.listened(from: playing(60), to: playing(64), wall: 4), 4)
+        XCTAssertEqual(Soundtrack.listened(from: playing(60), to: playing(60), wall: 4), 0, "the position did not move: nothing was heard")
+        XCTAssertEqual(Soundtrack.listened(from: playing(60), to: playing(64), wall: 3600), 0, "an hour between readings is not an hour of listening")
+        XCTAssertEqual(Soundtrack.listened(from: playing(290), to: playing(2), wall: 4), 4, "the song came round again")
+        XCTAssertEqual(Soundtrack.listened(from: playing(60), to: playing(200), wall: 4), 4, "a seek forward is not listening to what was skipped")
+        XCTAssertEqual(Soundtrack.listened(from: playing(60), to: playing(4, track: "Other"), wall: 4), 0, "a different song starts its own count")
+        XCTAssertEqual(Soundtrack.listened(from: playing(60), to: NowPlaying(state: .paused, track: "Opus", artist: "A", position: 62, duration: 300), wall: 4), 0)
+        XCTAssertEqual(Soundtrack.listened(from: NowPlaying(state: .off), to: playing(3), wall: 4), 0)
+        XCTAssertEqual(Soundtrack.listened(from: playing(nil), to: playing(nil), wall: 4), 4, "no position given: the time that passed, while it says playing")
+    }
+
+    func testOldRunawayTimesAreClearedOnce() throws {
+        let old = Data(#"{"tracks":{"a":{"title":"A","seconds":10470,"costUSD":1.5,"outputTokens":0,"linesAdded":40,"linesRemoved":0,"toolCalls":3,"turns":1,"moves":0,"lastPlayed":0}}}"#.utf8)
+        var soundtrack = try JSONDecoder().decode(Soundtrack.self, from: old)
+        XCTAssertEqual(soundtrack.tracks["a"]?.seconds, 0, "times from before the fix cannot be trusted")
+        XCTAssertEqual(soundtrack.tracks["a"]?.linesAdded, 40, "everything else is kept")
+        soundtrack.credit(title: "A", artist: nil, now: Date(timeIntervalSince1970: 5)) { $0.seconds += 12 }
+        let again = try JSONDecoder().decode(Soundtrack.self, from: JSONEncoder().encode(soundtrack))
+        XCTAssertEqual(again.stats(title: "A", artist: nil)?.seconds, 12, "and new times survive being saved and read back")
+    }
+
     func testCompactFigures() {
         XCTAssertEqual(Soundtrack.compact(950), "950")
         XCTAssertEqual(Soundtrack.compact(1240), "1.2k")

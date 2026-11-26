@@ -21,12 +21,9 @@ final class SoundtrackStore: ObservableObject {
         if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(Soundtrack.self, from: data) {
             self.soundtrack = saved
         }
-        // Counts listening time and writes changes out, a few seconds at a time.
-        clock = Timer.scheduledTimer(withTimeInterval: Self.beat, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            self.credit { $0.seconds += Self.beat }
-            self.saveIfNeeded()
-        }
+        // Writes changes out every few seconds. Listening time is not counted here: the radio
+        // credits it from the player's own position each time it reads it (`heard`).
+        clock = Timer.scheduledTimer(withTimeInterval: Self.beat, repeats: true) { [weak self] _ in self?.saveIfNeeded() }
     }
 
     /// Adds to the totals of the song playing right now. Does nothing when the radio is silent.
@@ -34,6 +31,13 @@ final class SoundtrackStore: ObservableObject {
         let now = RadioModel.shared.now
         guard now.state == .playing, let title = now.track, !title.isEmpty else { return }
         soundtrack.credit(title: title, artist: now.artist, now: Date(), change)
+        unsaved = true
+    }
+
+    /// Credits listening time to a song, from two readings of the player.
+    func heard(_ seconds: TimeInterval, of now: NowPlaying) {
+        guard seconds > 0, let title = now.track, !title.isEmpty else { return }
+        soundtrack.credit(title: title, artist: now.artist, now: Date()) { $0.seconds += seconds }
         unsaved = true
     }
 

@@ -13,6 +13,7 @@ final class RadioModel: ObservableObject {
     }
     /// When `now` was read, so the track's position can be counted forward between readings.
     private(set) var nowAt = Date()
+    private var missedReadings = 0
     @Published private(set) var stations: [RadioStation] = []
     @Published var selected = 0
     @Published private(set) var message: String?
@@ -63,8 +64,19 @@ final class RadioModel: ObservableObject {
         }
         let asked = player
         run(RadioScript.status(player)) { [weak self] output in
-            guard let self, self.player == asked, let output else { return }
-            self.now = NowPlaying.parse(output)
+            guard let self, self.player == asked else { return }
+            guard let output else {
+                // The player did not answer. Twice in a row and what we believed is too old to keep:
+                // otherwise a stale "playing" would stand for hours.
+                self.missedReadings += 1
+                if self.missedReadings >= 2 { self.now = NowPlaying(state: .off) }
+                return
+            }
+            self.missedReadings = 0
+            let fresh = NowPlaying.parse(output)
+            // Listening time, from how far the player says the song has moved since the last reading.
+            SoundtrackStore.shared.heard(Soundtrack.listened(from: self.now, to: fresh, wall: Date().timeIntervalSince(self.nowAt)), of: fresh)
+            self.now = fresh
         }
     }
 
