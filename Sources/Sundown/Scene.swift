@@ -134,8 +134,8 @@ struct TitleLockup: View {
     var size: CGFloat
     var body: some View {
         VStack(spacing: size * 0.02) {
-            Text("TOKEN").font(Theme.display(size * 0.52)).tracking(size * 0.09)
-            Text("HEIST").font(Theme.display(size)).tracking(size * 0.07).padding(.top, -size * 0.12)
+            Text("TOKEN").font(Theme.display(size * 0.62)).tracking(size * 0.16)
+            Text("HEIST").font(Theme.display(size)).tracking(size * 0.09).padding(.top, -size * 0.14)
             Text(Brand.edition).font(Theme.display(size * 0.24)).tracking(size * 0.05)
                 .foregroundStyle(Theme.background)
                 .padding(.horizontal, size * 0.26).padding(.vertical, size * 0.045)

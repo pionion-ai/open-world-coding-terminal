@@ -79,14 +79,17 @@ extension View {
 enum Prefs {
     private static let defaults = UserDefaults.standard
 
-    /// The app's bundle identifier changed when it was renamed. Carry the settings saved
+    /// The app's bundle identifier changed each time it was renamed. Carry the settings saved
     /// under the old one across, once, so recent folders, font and radio choices survive.
     static func adoptOldSettings() {
         guard !defaults.bool(forKey: "adoptedOldSettings") else { return }
         defaults.set(true, forKey: "adoptedOldSettings")
-        guard let old = defaults.persistentDomain(forName: "local.sundown.terminal") else { return }
-        for (key, value) in old where defaults.object(forKey: key) == nil {
-            defaults.set(value, forKey: key)
+        // Most recent identifier first, so its values win over older ones.
+        for domain in ["local.sundown.terminal"] {
+            guard let old = defaults.persistentDomain(forName: domain) else { continue }
+            for (key, value) in old where key != "adoptedOldSettings" && defaults.object(forKey: key) == nil {
+                defaults.set(value, forKey: key)
+            }
         }
     }
 

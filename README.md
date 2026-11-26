@@ -3,9 +3,9 @@
 **TLV Edition.** A Mac terminal made for one job: running Claude Code inside a
 game-style HUD, set on the Tel Aviv Tayelet at sunset.
 
-All artwork, characters and lettering are original. This project is not affiliated with, endorsed by or connected to
-Anthropic or any game publisher. "Claude" and "Claude Code" are
-trademarks of Anthropic. In the source code the project goes by its codename,
+All artwork, characters and lettering are original. This project is not
+affiliated with or endorsed by Anthropic; "Claude" and "Claude Code" are
+Anthropic's trademarks. In the source code the project goes by its codename,
 Sundown.
 
 ## Build and run
