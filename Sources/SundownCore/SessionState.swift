@@ -34,6 +34,8 @@ public struct SessionState: Equatable, Sendable {
     public private(set) var model: String?
     public private(set) var fiveHour: UsageLimit?
     public private(set) var week: UsageLimit?
+    /// When Claude last reported the usage limits. It only does so as it replies, so they can be old.
+    public private(set) var limitsAt: Date?
     private var currentTool: ToolKind?
 
     public var activity: Activity {
@@ -116,6 +118,7 @@ public struct SessionState: Equatable, Sendable {
             if let cost = snapshot.costUSD { costUSD = cost }
             if let limit = snapshot.fiveHour { fiveHour = limit }
             if let limit = snapshot.week { week = limit }
+            if snapshot.fiveHour != nil || snapshot.week != nil { limitsAt = now }
             if let fraction = snapshot.contextFraction {
                 heat = min(Self.heatMarkers, Int(fraction * Double(Self.heatMarkers) + 0.0001))
             }

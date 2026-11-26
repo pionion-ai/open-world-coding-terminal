@@ -221,8 +221,8 @@ struct JobBand: View {
                     }
                     // A tip needs the room more than the dials do while it is up.
                     if model.tip == nil || model.windowWidth >= 1500 {
-                        if let limit = model.state.fiveHour { LimitGauge(label: "5H", limit: limit) }
-                        if let limit = model.state.week { LimitGauge(label: "WEEK", limit: limit) }
+                        if let limit = model.state.fiveHour { LimitGauge(label: "5H", limit: limit, asOf: model.state.limitsAt) }
+                        if let limit = model.state.week { LimitGauge(label: "WEEK", limit: limit, asOf: model.state.limitsAt) }
                     }
                     if big {
                         DockButton(symbol: "radio.fill", title: "RADIO", keys: "⌘R", color: Theme.yellow,

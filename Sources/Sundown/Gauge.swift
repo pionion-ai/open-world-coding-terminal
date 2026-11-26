@@ -43,6 +43,8 @@ private struct GaugeNeedle: Shape {
 struct LimitGauge: View {
     var label: String
     var limit: UsageLimit
+    /// When Claude last reported this figure.
+    var asOf: Date?
     @State private var shown = 0.0
     @State private var throb = false
 
@@ -65,7 +67,16 @@ struct LimitGauge: View {
             formatter.dateFormat = Calendar.current.isDateInToday(resets) ? "HH:mm" : "EEE HH:mm"
             text += ", resets \(formatter.string(from: resets))"
         }
-        return text
+        if let age = age(at: Date()) { text += ". Reported \(age) ago" }
+        return text + ". Claude Code passes this on only when it replies, so it can trail the live figure; /usage shows it fresh."
+    }
+
+    /// "12m" or "2h" once the figure is more than a few minutes old; nil while it is fresh.
+    private func age(at now: Date) -> String? {
+        guard let asOf else { return nil }
+        let minutes = Int(now.timeIntervalSince(asOf) / 60)
+        guard minutes >= 3 else { return nil }
+        return minutes < 60 ? "\(minutes)m" : "\(minutes / 60)h"
     }
 
     var body: some View {
@@ -95,6 +106,12 @@ struct LimitGauge: View {
                     .font(Theme.mono(12.5, weight: .heavy)).foregroundStyle(tint)
                     .contentTransition(.numericText()).animation(.easeOut(duration: 0.4), value: limit.fraction)
                     .opacity(critical && throb ? 0.45 : 1)
+                // An old figure says so, instead of passing for a live one.
+                TimelineView(.periodic(from: .now, by: 30)) { timeline in
+                    if let age = age(at: timeline.date) {
+                        Text("\(age) ago").font(Theme.mono(7.5, weight: .bold)).foregroundStyle(Theme.text.opacity(0.5))
+                    }
+                }
             }
             .fixedSize()
         }

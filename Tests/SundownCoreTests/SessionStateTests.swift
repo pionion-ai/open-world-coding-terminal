@@ -180,4 +180,16 @@ final class SessionStateTests: XCTestCase {
         s.apply(.turnFinished, now: t0.addingTimeInterval(30))
         XCTAssertEqual(s.bannerID, 1)
     }
+
+    func testUsageLimitsRememberWhenTheyWereReported() {
+        var state = SessionState()
+        let t0 = Date(timeIntervalSince1970: 5000)
+        state.apply(.status(StatusSnapshot(costUSD: 1)), now: t0)
+        XCTAssertNil(state.limitsAt, "a status without limits is not a limits report")
+        state.apply(.status(StatusSnapshot(fiveHour: UsageLimit(fraction: 0.54))), now: t0.addingTimeInterval(10))
+        XCTAssertEqual(state.limitsAt, t0.addingTimeInterval(10))
+        state.apply(.status(StatusSnapshot(costUSD: 2)), now: t0.addingTimeInterval(900))
+        XCTAssertEqual(state.limitsAt, t0.addingTimeInterval(10), "the figure is still as old as its last report")
+        XCTAssertEqual(state.fiveHour?.fraction, 0.54)
+    }
 }
