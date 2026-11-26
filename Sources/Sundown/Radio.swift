@@ -415,9 +415,19 @@ struct RadioView: View {
     private let outer: CGFloat = 188
     private var size: CGFloat { (outer + 34) * 2 }
 
+    /// How much to enlarge the dial so it fills the window it is in, leaving room for the buttons.
+    static func dialScale(in space: CGSize, dial: CGFloat) -> CGFloat {
+        let fit = min((space.height - 165) / dial, (space.width - 40) / dial)
+        return min(2.6, max(0.55, fit))
+    }
+
     var body: some View {
+        GeometryReader { geo in content(scale: Self.dialScale(in: geo.size, dial: size)) }
+    }
+
+    private func content(scale: CGFloat) -> some View {
         let stations = radio.stations
-        ZStack {
+        return ZStack {
             Theme.background.opacity(0.9).contentShape(Rectangle()).onTapGesture(perform: close)
             Sunburst(playing: radio.isPlaying)
             VStack(spacing: 10) {
@@ -457,6 +467,9 @@ struct RadioView: View {
                 .frame(width: size, height: size)
                 .contentShape(Circle())
                 .gesture(SpatialTapGesture().onEnded { tap in pick(at: tap.location, count: stations.count) })
+                // Drawn at one size and enlarged as a whole, so taps still land on the right slice.
+                .scaleEffect(scale)
+                .frame(width: size * scale, height: size * scale)
                 HStack(spacing: 10) {
                     BandButton(title: "◂◂", color: Theme.teal) { radio.transport(.previous) }
                     BandButton(title: radio.isPlaying ? "❚❚ PAUSE" : "▶ PLAY", color: Theme.yellow) { radio.transport(.toggle) }
