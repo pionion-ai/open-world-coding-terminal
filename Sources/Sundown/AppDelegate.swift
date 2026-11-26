@@ -72,7 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func openSession(folder: URL, loadout: Loadout, tabOf host: NSWindow? = nil) {
         RecentFolders.add(folder)
         chooserState.menu = nil
-        let controller = SessionWindowController(folder: folder, loadout: loadout, store: store)
+        let controller = SessionWindowController(folder: folder, loadout: loadout, store: store, remember: host == nil)
         controller.onClose = { [weak self] closed in self?.sessions.removeAll { $0 === closed } }
         sessions.append(controller)
         if let host, let window = controller.window {

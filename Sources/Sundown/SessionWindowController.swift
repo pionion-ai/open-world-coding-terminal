@@ -42,7 +42,8 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
     private let socketPath: String
     var onClose: ((SessionWindowController) -> Void)?
 
-    init(folder: URL, loadout: Loadout, store: LoadoutStore) {
+    /// `remember` is false for tabs, so a quick shell tab does not become the folder's saved loadout.
+    init(folder: URL, loadout: Loadout, store: LoadoutStore, remember: Bool = true) {
         self.model = SessionModel(folder: folder)
         self.loadout = loadout
         self.store = store
@@ -73,7 +74,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         buildLayout(in: window)
         IntroGate.shared.claim(for: model)
         startListening()
-        store.save(loadout, for: folder)
+        if remember { store.save(loadout, for: folder) }
         startSession(flags: loadout.flags(), shell: loadout.session == .shell)
 
         pruneTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
