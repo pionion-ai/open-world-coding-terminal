@@ -50,9 +50,11 @@ final class LauncherTests: XCTestCase {
         let failing = try script("broken", "echo 'native binary not installed' >&2; exit 1", mode: 0o755)
         let hanging = try script("hang", "sleep 30", mode: 0o755)
         let good = try script("good", "echo 2.1.0", mode: 0o755)
-        let found = Launcher.findClaude(candidates: ["/nonexistent/claude", notExecutable, failing, hanging, good], timeout: 0.5)
+        // The login-shell lookup is switched off here: on a Mac with Claude Code installed it would
+        // find the real one, and this test is about the listed candidates only.
+        let found = Launcher.findClaude(candidates: ["/nonexistent/claude", notExecutable, failing, hanging, good], timeout: 1.5, onPath: { nil })
         XCTAssertEqual(found, good)
-        XCTAssertNil(Launcher.findClaude(candidates: [notExecutable, failing], timeout: 0.5))
+        XCTAssertNil(Launcher.findClaude(candidates: [notExecutable, failing], timeout: 1.5, onPath: { nil }))
     }
 
     func testShellAnswerIsReadForAnAbsolutePath() {
