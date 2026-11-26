@@ -107,7 +107,7 @@ enum TripShader {
     static let energy: [Float] = [0.0, 0.14, 0.24, 0.32, 0.4, 0.5, 0.58, 0.66, 0.75, 0.85, 0.93, 1.0]
     /// How much of the last frame each form keeps: long trails in the dark and the slow forms,
     /// short ones where the picture is already full.
-    static let trail: [Float] = [0.93, 0.82, 0.55, 0.6, 0.7, 0.75, 0.6, 0.55, 0.5, 0.35, 0.42, 0.45]
+    static let trail: [Float] = [0.93, 0.82, 0.55, 0.6, 0.7, 0.75, 0.6, 0.3, 0.5, 0.35, 0.42, 0.45]
 
     static let source = """
     #include <metal_stdlib>
@@ -428,14 +428,14 @@ enum TripShader {
             float through = atan2(pos.y, ring);
             float flow = sin(around * 6.0 + through * 3.0 - t * 1.6) * sin(through * 8.0 - around * 2.0 + t * 0.9);
             float skin = smoothstep(0.35, 1.0, flow);
-            float near = 0.012 / (0.012 + abs(d) * 7.0);
-            col += acid(around * 0.16 + through * 0.08 + t * 0.03) * near * (0.25 + 0.75 * skin) * exp(-dist * 0.12);
+            float near = 0.012 / (0.008 + abs(d) * 11.0);     // a tighter glow, so the skin reads as a surface
+            col += acid(around * 0.16 + through * 0.08 + t * 0.03) * near * (0.2 + 0.8 * skin) * exp(-dist * 0.12);
             dist += max(abs(d) * 0.75, 0.02);
             if (dist > 6.0) break;
         }
         // The hole in the middle glows faintly: what it turns round.
         col += dusk(t * 0.04) * 0.012 / (dot(p, p) * 6.0 + 0.05);
-        return col * 0.5;
+        return col * 0.62;
     }
 
     // Ripples: rings spreading from wandering points and crossing each other, like rain on a pool.
@@ -545,6 +545,9 @@ enum TripShader {
         float bass = u.d.y, treble = u.d.z;
         float2 res = u.b.xy;
         float2 p0 = (in.uv * 2.0 - 1.0) * float2(res.x / res.y, 1.0);
+        // The forms are composed for a wide picture. In a squarer window they are drawn smaller,
+        // so that what fits across a wide one still fits across this one.
+        p0 *= max(1.0, 1.55 / (res.x / res.y));
 
         int showing = int(u.c.z), coming = int(u.c.w);
         float cut = smoothstep(0.0, 1.0, u.d.x);

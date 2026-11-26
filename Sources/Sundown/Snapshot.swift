@@ -296,6 +296,12 @@ enum Snapshot {
                                              introTime: Float(progress * TripRenderer.introSeconds)), name)
                 }
             }
+            // A squarer window, like a session window that is taller than it is wide-screen.
+            if let image = trip.still(TripRenderer.Frame(time: 83, showing: 7, coming: 7, energy: 0.5, trail: TripShader.trail[7]),
+                                      size: CGSize(width: 843, height: 709)),
+               let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                try? png.write(to: folder.appendingPathComponent("trip-torus-squarer.png"))
+            }
             let look = TripLink.signature(title: "Neon Causeway", artist: "The Tidewaters")
             write(TripRenderer.Frame(time: 60, showing: 5, coming: 8, cut: 0.5, energy: 0.7, hue: Float(look.hue), saturation: Float(look.saturation),
                                      bass: 0.5, treble: 0.4, bands: bands, reactive: 1), "cut-with-song-colours")
