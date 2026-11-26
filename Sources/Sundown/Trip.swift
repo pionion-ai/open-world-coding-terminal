@@ -535,7 +535,8 @@ enum TripShader {
 
     // The form laid over each one when things are intense enough. Never one of the costly 3D ones.
     static int partnerOf(int index) {
-        const int table[13] = { 0, 2, 1, 2, 5, 4, 4, 4, 3, 7, 9, 3, 5 };
+        // Metatron's cube is never the second form: its thin straight lines look like a glitch over anything else.
+        const int table[13] = { 0, 2, 1, 2, 5, 4, 4, 4, 5, 7, 9, 5, 5 };
         return table[clamp(index, 0, 12)];
     }
 
@@ -600,8 +601,9 @@ enum TripShader {
     // Forms where the middle of the picture is far away (a tunnel, a dive, stars): the spectrum is
     // laid across these the other way round.
     static float deepness(int form) { return (form >= 10 || form == 7 || form == 8 || form == 3 || form == 6) ? 1.0 : 0.0; }
-    // How much of a second form each one takes over it: Space none, the full 3D forms a little.
-    static float layering(int form) { return form == 6 ? 0.0 : ((form >= 11 || form == 8) ? 0.25 : 0.55); }
+    // How much of a second form each one takes over it. The forms that already fill the picture
+    // (Space, the torus, the fractal, the flight) take none: anything laid over them reads as a fault.
+    static float layering(int form) { return (form == 6 || form == 8 || form >= 11) ? 0.0 : 0.55; }
 
     fragment float4 trip_fragment(Raster in [[stage_in]], constant Uniforms &u [[buffer(0)]], texture2d<float> page [[texture(0)]],
                                   texture2d<float> last [[texture(1)]]) {
