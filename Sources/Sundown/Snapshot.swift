@@ -199,6 +199,30 @@ enum Snapshot {
             stashWindow(stash(showing: id), width: 1240, height: 760, name: "stash-class-\(name)")
         }
 
+        // The MCP panel, with a sample list and no Claude to ask.
+        let mcpHost = SessionModel(folder: working.folder)
+        mcpHost.state = working.state
+        let mcp = MCPModel(folder: working.folder, claude: nil, canHandOff: true, handOff: {}, onClose: {})
+        mcp.loading = false
+        mcp.message = nil
+        mcp.flat = true
+        mcp.servers = MCP.parse("""
+            files: npx -y @example/server-files ~/Projects - ✔ Connected
+            postgres: uvx example-postgres --db app - ✘ Failed to connect — spawn uvx ENOENT
+            plugin:context7:context7: https://ctx.example/mcp (HTTP) - ! Needs authentication
+            claude.ai Google Drive: https://drive.example/mcp - ✔ Connected
+            claude.ai Gmail: https://mail.example/mcp - ✔ Connected
+            claude.ai Atlassian: https://atl.example/v1/mcp - ! Needs authentication
+            """)
+        mcp.selected = 1
+        save(ZStack { window(mcpHost, width: 1240, height: 700); MCPPanel(model: mcp).padding(.top, TitleBand.height) }
+            .frame(width: 1240, height: 700), "mcp", in: folder)
+        mcp.adding = true
+        mcp.name = "files"
+        mcp.target = "npx -y @example/server-files ~/Projects"
+        save(ZStack { window(mcpHost, width: 1240, height: 700); MCPPanel(model: mcp).padding(.top, TitleBand.height) }
+            .frame(width: 1240, height: 700), "mcp-add", in: folder)
+
         // Tip-off, acquired line and a queued pick in the bottom strip.
         let tipped = SessionModel(folder: working.folder)
         tipped.state = working.state

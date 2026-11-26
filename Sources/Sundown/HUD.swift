@@ -139,6 +139,7 @@ struct JobBand: View {
     var muteTip: () -> Void = {}
     var toggleSize: () -> Void = {}
     var toggleTrip: () -> Void = {}
+    var openMCP: () -> Void = {}
     @ObservedObject var arsenal = ArsenalStore.shared
 
     static let height: CGFloat = 44
@@ -239,6 +240,10 @@ struct JobBand: View {
                                    help: "Loadout: restart Claude with another model, effort or permissions (⌘P)", action: openLoadout)
                         DockButton(symbol: "sidebar.right", title: "INTEL", keys: "⌘I", color: Theme.violet, lit: model.intelWanted,
                                    help: "Show or hide the Intel sidebar: mission, crew and map (⌘I)", action: toggleIntel)
+                        if model.windowWidth >= 1400 {
+                            DockButton(symbol: "server.rack", title: "MCP", keys: "⌘⇧S", color: Theme.teal,
+                                       help: "MCP servers: see which are connected, add and remove (⌘⇧S)", action: openMCP)
+                        }
                         if !model.plainShell {
                             DockButton(symbol: "hurricane", title: "TRIP", keys: "⌘⇧M", color: Theme.red,
                                        help: "Trip: psychedelic visuals while Claude works; you come back when it finishes (⌘⇧M)", action: toggleTrip)
@@ -437,6 +442,9 @@ struct OverlayView: View {
             if let stash = model.stash {
                 StashView(model: stash).padding(.top, TitleBand.height).transition(.opacity)
             }
+            if let mcp = model.mcp {
+                MCPPanel(model: mcp).padding(.top, TitleBand.height).transition(.opacity)
+            }
             if model.radioOpen {
                 RadioView(close: { model.radioOpen = false }).transition(.opacity)
             }
@@ -455,6 +463,7 @@ struct OverlayView: View {
         .animation(.easeOut(duration: 0.15), value: model.wheel == nil)
         .animation(.easeOut(duration: 0.15), value: model.radioOpen)
         .animation(.easeOut(duration: 0.15), value: model.stash == nil)
+        .animation(.easeOut(duration: 0.15), value: model.mcp == nil)
         .animation(.easeOut(duration: 0.4), value: model.trip == nil)
         .animation(.easeOut(duration: 0.3), value: model.wipeout)
         .animation(.easeOut(duration: 0.4), value: model.gameOver)

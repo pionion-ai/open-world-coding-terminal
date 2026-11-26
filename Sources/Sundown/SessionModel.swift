@@ -20,7 +20,9 @@ final class SessionModel: ObservableObject {
     /// The phone stays out of the way of the menus and when the HUD is hidden.
     var phoneShown: Bool { phone != nil && hudVisible && !overlayOpen && gameOver == nil }
     /// One of the full-window menus is open.
-    var overlayOpen: Bool { menu != nil || wheel != nil || radioOpen || stash != nil || trip != nil }
+    var overlayOpen: Bool { menu != nil || wheel != nil || radioOpen || stash != nil || trip != nil || mcp != nil }
+    /// The MCP servers panel, when it is open over this window.
+    @Published var mcp: MCPModel?
     /// The trip visualiser, when it is running over this window.
     @Published var trip: TripSession?
     /// Skip and lock for the running trip.

@@ -298,6 +298,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             add(menu, "Show or Hide Radio Line", #selector(SessionWindowController.toggleRadioLine(_:)), "r", modifiers: [.command, .shift])
             add(menu, "Loadout…", #selector(SessionWindowController.toggleLoadout(_:)), "p")
             add(menu, "Show or Hide Intel", #selector(SessionWindowController.toggleIntel(_:)), "i")
+            add(menu, "MCP Servers", #selector(SessionWindowController.toggleMCP(_:)), "s", modifiers: [.command, .shift])
             add(menu, "Trip", #selector(SessionWindowController.toggleTrip(_:)), "m", modifiers: [.command, .shift])
             add(menu, "Trip Follows the Sound", #selector(SessionWindowController.toggleTripSound(_:)))
             add(menu, "Phone Calls From Helpers", #selector(SessionWindowController.togglePhoneCalls(_:)))

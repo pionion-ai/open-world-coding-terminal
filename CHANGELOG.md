@@ -13,6 +13,8 @@ First public version.
   wipeout and game-over cards.
 - Radio for Spotify and Apple Music with a now-playing line, a per-song
   scoreboard and a record you can scratch.
+- The Trip: a visualiser for the wait that follows the music.
+- An MCP servers panel: status, add, remove.
 - Tabs and plain-shell tabs.
 - Illustrated splash and start screen set on the Tel Aviv Tayelet.
 - Universal (Apple silicon and Intel), macOS 14 or later.

@@ -215,6 +215,25 @@ the FIRE button types the command into Claude.
 To know which commands you use, the app watches the keys sent to Claude's
 prompt. That is held in memory only and never written anywhere.
 
+## MCP servers
+
+**⌘⇧S** (View ▸ MCP Servers) opens a panel of every MCP server Claude Code
+knows in this folder, with its status: connected, needs sign-in, failed (with
+Claude's reason) or waiting for approval. They are grouped as yours, from
+plugins, and claude.ai connectors.
+
+- **R** checks again. Claude Code tests each server, so it takes a few seconds.
+- **A** adds a server from a form: a name, a command or an address, who it is
+  for (this folder, all your projects, or shared with the project), and
+  optional environment or header lines.
+- **⌫** removes one of your own, after asking.
+- **⏎** hands over to Claude's own `/mcp` in the session, which is where
+  signing in and reconnecting happen.
+
+Everything goes through Claude Code's own `claude mcp` command. The app
+never opens Claude's settings files, and anything secret you type into the
+form is stored by Claude Code, not by Token Heist.
+
 ## Tabs and plain shells
 
 - **⌘T** opens another Claude session in the same folder as a tab of the
@@ -242,6 +261,7 @@ prompt. That is held in memory only and never written anywhere.
 | ⌘1–⌘8 | Fire a pinned weapon |
 | ⌘⏎ | Use the tip-off showing |
 | ⌘⇧M | Trip: visuals for the wait; ends when Claude finishes or on any key |
+| ⌘⇧S | MCP servers |
 | ⌘P | Loadout / pause menu |
 | ⌘⇧B | Compact or normal bottom strip |
 | ⌘⇧U | Show or hide the HUD |

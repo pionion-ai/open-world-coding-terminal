@@ -11,7 +11,7 @@ final class ArsenalTests: XCTestCase {
 
     func testCatalogueIdsAreUniqueAndComplete() {
         XCTAssertEqual(Set(Arsenal.catalogue.map(\.id)).count, Arsenal.catalogue.count)
-        XCTAssertEqual(Arsenal.catalogue.filter { $0.weaponClass.counts }.count, 43)
+        XCTAssertEqual(Arsenal.catalogue.filter { $0.weaponClass.counts }.count, 44)
         XCTAssertEqual(Arsenal.catalogue.filter(\.hidden).count, 6, "six rare cards start face down")
         for weapon in Arsenal.catalogue {
             XCTAssertFalse(weapon.summary.isEmpty, weapon.id)
@@ -171,14 +171,14 @@ final class ArsenalTests: XCTestCase {
 
     func testCountLeavesOutYoursTricksAndUnavailable() {
         var progress = ArsenalProgress()
-        XCTAssertEqual(progress.count(in: all).total, 43)
+        XCTAssertEqual(progress.count(in: all).total, 44)
         progress.recordUse("yours:deploy", in: all)
         progress.recordUse("diff", in: all)
         progress.toggleMarked("model", in: all)
         XCTAssertEqual(progress.count(in: all).found, 2)
         var fewer = all
         fewer[fewer.firstIndex { $0.id == "diff" }!].available = false
-        XCTAssertEqual(progress.count(in: fewer).total, 42)
+        XCTAssertEqual(progress.count(in: fewer).total, 43)
         XCTAssertEqual(progress.count(in: fewer).found, 1)
         XCTAssertEqual(progress.count(in: all, of: .recon).found, 1)
         XCTAssertEqual(progress.count(in: all, of: .recon).total, 8)
@@ -188,9 +188,9 @@ final class ArsenalTests: XCTestCase {
         var progress = ArsenalProgress()
         XCTAssertEqual(progress.rank(in: all), 0)
         let counted = all.filter { $0.weaponClass.counts }
-        for weapon in counted.prefix(9) { progress.recordUse(weapon.id, in: all) }      // 9/43 = 21%
+        for weapon in counted.prefix(9) { progress.recordUse(weapon.id, in: all) }      // 9/44 = 20.5%
         XCTAssertEqual(Arsenal.ranks[progress.rank(in: all)], "RUNNER")
-        for weapon in counted.prefix(26) { progress.recordUse(weapon.id, in: all) }     // 26/43 = 60.5%
+        for weapon in counted.prefix(27) { progress.recordUse(weapon.id, in: all) }     // 27/44 = 61%
         XCTAssertEqual(Arsenal.ranks[progress.rank(in: all)], "KINGPIN OF THE TAYELET", "top rank at 60%, not 100%")
         let bigger = all + (0..<60).map { n in
             Weapon(id: "new\(n)", name: "N", label: "/n\(n)", key: nil, weaponClass: .recon, summary: "s", useWhen: "u", keywords: [],

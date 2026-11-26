@@ -160,7 +160,8 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
                                                  dismissTip: { [weak self] in self?.leaveTip(dismissed: true) },
                                                  muteTip: { [weak self] in self?.muteTip() },
                                                  toggleSize: { [weak self] in self?.toggleBandSize(nil) },
-                                                 toggleTrip: { [weak self] in self?.toggleTrip(nil) }))
+                                                 toggleTrip: { [weak self] in self?.toggleTrip(nil) },
+                                                 openMCP: { [weak self] in self?.toggleMCP(nil) }))
         let intel = NSHostingView(rootView: IntelView(model: model))
         let radioLine = NSHostingView(rootView: RadioLine(openDial: { [weak self] in self?.toggleRadio(nil) }))
         let overlay = PassthroughHostingView(rootView: OverlayView(model: model, endTrip: { [weak self] in self?.endTrip() }))
@@ -375,6 +376,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         model.gameOver = nil
         model.wheel = nil
         model.stash = nil
+        model.mcp = nil
         model.tip = nil
         model.celebration = nil
         celebrationQueue = []
@@ -717,6 +719,8 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         }
         if let wheel = model.wheel { return wheel.handle(event) }
         if let stash = model.stash { return stash.handle(event) }
+        // In the MCP panel's form, typing goes to the text field that has the keyboard.
+        if let mcp = model.mcp { return mcp.handle(event, typing: window?.firstResponder is NSTextView) }
         if let menu = model.menu { return menu.handle(event) }
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         if flags == .command {
@@ -1017,6 +1021,35 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         if pendingAppFire == weapon.id { pendingAppFire = nil }
         SoundtrackStore.shared.credit { $0.moves += 1 }
         celebrate(from: before, weapon: weapon)
+    }
+
+    // MARK: MCP servers
+
+    @objc func toggleMCP(_ sender: Any?) {
+        if model.mcp != nil {
+            closeMCP()
+            return
+        }
+        dismissBanner()
+        model.wheel = nil
+        model.menu = nil
+        model.stash = nil
+        model.radioOpen = false
+        let live = model.ended == nil && !model.plainShell
+        model.mcp = MCPModel(folder: model.folder, claude: Self.cachedClaude ?? Launcher.findClaude(), canHandOff: live,
+                             handOff: { [weak self] in
+                                 // Signing in and reconnecting belong to Claude Code's own manager, inside the session.
+                                 guard let self, let weapon = self.model.weapons.first(where: { $0.id == "mcp" }) else { return }
+                                 self.closeMCP()
+                                 self.fire(weapon)
+                             },
+                             onClose: { [weak self] in self?.closeMCP() })
+    }
+
+    private func closeMCP() {
+        guard model.mcp != nil else { return }
+        model.mcp = nil
+        window?.makeFirstResponder(terminal)
     }
 
     // MARK: Trip

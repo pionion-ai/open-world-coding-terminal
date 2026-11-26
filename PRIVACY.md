@@ -32,6 +32,12 @@ changed by this app.
   frequency bands as it plays, to move the picture. No audio is recorded,
   saved or sent anywhere, and listening stops when the Trip ends.
 
+- **Your MCP servers**, only when you open the MCP panel: the app asks Claude
+  Code for its list (names, commands or addresses, status) and shows it. The
+  list is not saved. Adding or removing a server there runs Claude Code's own
+  command; what you type, including any keys, goes to Claude Code and is not
+  kept by this app.
+
 ## What it keeps on your Mac
 
 In `~/Library/Application Support/Sundown/`:
