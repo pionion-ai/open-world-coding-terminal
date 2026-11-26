@@ -93,7 +93,7 @@ final class TripControl: ObservableObject {
     /// Steps waiting to be taken by the renderer: +1 next form, -1 previous.
     var pendingSkips: [Int] = []
 
-    static let names = ["The dark", "Flower of life", "Mycelium", "Ripples", "Spiral", "Mandala", "Tunnel", "Flight"]
+    static let names = ["The dark", "Lava", "Flower of life", "Mycelium", "Ripples", "Spiral", "Mandala", "Tunnel", "Fractal", "Flight"]
 
     func skip(_ step: Int) { pendingSkips.append(step) }
     func toggleLock() { locked.toggle() }
@@ -103,7 +103,10 @@ final class TripControl: ObservableObject {
 /// Brightness only ever changes smoothly: there is no strobing.
 enum TripShader {
     /// How intense each form is, 0...1, for when there is no sound to measure.
-    static let energy: [Float] = [0.0, 0.24, 0.38, 0.52, 0.64, 0.78, 0.92, 1.0]
+    static let energy: [Float] = [0.0, 0.16, 0.27, 0.38, 0.5, 0.6, 0.72, 0.84, 0.93, 1.0]
+    /// How much of the last frame each form keeps: long trails in the dark and the slow forms,
+    /// short ones where the picture is already full.
+    static let trail: [Float] = [0.93, 0.82, 0.55, 0.7, 0.75, 0.6, 0.5, 0.35, 0.42, 0.45]
 
     static let source = """
     #include <metal_stdlib>
@@ -114,8 +117,9 @@ enum TripShader {
     // d: how far the cut has gone, bass, treble, how strongly to draw the spectrum
     // e: how far the opening melt has gone (0...1), whether there is a picture to melt, seconds since the start,
     //    how strongly the forms react to the spectrum (0 when nothing is heard)
+    // f: how much of the last frame is kept (trails), how fast it drifts outward, how fast it turns
     // s0...s3: sixteen frequency bands, low to high
-    struct Uniforms { float4 a; float4 b; float4 c; float4 d; float4 e; float4 s0; float4 s1; float4 s2; float4 s3; };
+    struct Uniforms { float4 a; float4 b; float4 c; float4 d; float4 e; float4 f; float4 s0; float4 s1; float4 s2; float4 s3; };
     struct Raster { float4 position [[position]]; float2 uv; };
 
     vertex Raster trip_vertex(uint vid [[vertex_id]]) {
@@ -319,6 +323,59 @@ enum TripShader {
         return col;
     }
 
+    // Lava: slow blobs rising, meeting and parting, lit from inside.
+    static float3 lava(float2 p, float t) {
+        float field = 0.0;
+        float warm = 0.0;
+        for (int i = 0; i < 7; i++) {
+            float fi = float(i);
+            float2 c = float2(0.95 * sin(t * 0.11 + fi * 2.4) + 0.2 * sin(t * 0.23 + fi),
+                              0.75 * sin(t * (0.09 + 0.013 * fi) + fi * 1.7));
+            float size = 0.05 + 0.035 * sin(fi * 3.1 + t * 0.2);
+            float d2 = dot(p - c, p - c) + 0.0006;
+            field += size / d2;
+            warm += size / d2 * fi;
+        }
+        float inside = smoothstep(0.85, 1.25, field);
+        float rim = 0.05 / (abs(field - 1.05) + 0.05);
+        float3 col = dusk(warm / max(field, 0.001) * 0.09 + t * 0.02) * inside * (0.55 + 0.45 * smoothstep(1.0, 3.5, field));
+        col += acid(t * 0.03 + 0.2) * rim * 0.22;
+        return col * 0.85;
+    }
+
+    // Fractal: a flight through an endlessly repeating folded space.
+    static float fractalField(float3 p, float sharp, thread float &trap) {
+        float scale = 1.0;
+        trap = 10.0;
+        for (int i = 0; i < 6; i++) {
+            p = -1.0 + 2.0 * fract(0.5 * p + 0.5);       // repeat space
+            float r2 = dot(p, p);
+            trap = min(trap, r2);
+            float k = sharp / r2;                        // and turn each cell inside out
+            p *= k;
+            scale *= k;
+        }
+        return 0.25 * abs(p.y) / scale;
+    }
+
+    static float3 fractal(float2 p, float t) {
+        float sharp = 1.12 + 0.1 * sin(t * 0.13);
+        float3 ro = float3(0.52 * sin(t * 0.11), 0.4 + 0.25 * sin(t * 0.07), t * 0.16);
+        float3 rd = normalize(float3(spin(p, t * 0.05), 1.3));
+        float3 col = float3(0.0);
+        float dist = 0.0;
+        float trap = 0.0;
+        for (int i = 0; i < 46; i++) {
+            float3 pos = ro + rd * dist;
+            float d = fractalField(pos, sharp, trap);
+            float near = 0.011 / (0.004 + d * 5.0);
+            col += acid(trap * 0.9 + pos.z * 0.2 + t * 0.04) * near * exp(-dist * 1.1);
+            dist += max(d * 0.85, 0.0025);
+            if (dist > 3.2) break;
+        }
+        return col * 0.85;
+    }
+
     // Ripples: rings spreading from wandering points and crossing each other, like rain on a pool.
     static float3 ripples(float2 p, float t) {
         float v = 0.0;
@@ -338,22 +395,24 @@ enum TripShader {
     }
 
     // The running order climbs from silence to full intensity:
-    //   0 the dark   1 flower   2 mycelium   3 ripples   4 spiral   5 mandala   6 tunnel   7 flight
+    //   0 the dark  1 lava  2 flower  3 mycelium  4 ripples  5 spiral  6 mandala  7 tunnel  8 fractal  9 flight
     static float3 scene(int index, float2 p, float t) {
         if (index == 0) return worm(p, t);
-        if (index == 1) return flower(p, t);
-        if (index == 2) return web(p, t);
-        if (index == 3) return ripples(p, t);
-        if (index == 4) return spiral(p, t);
-        if (index == 5) return mandala(p, t);
-        if (index == 6) return tunnel(p, t);
+        if (index == 1) return lava(p, t);
+        if (index == 2) return flower(p, t);
+        if (index == 3) return web(p, t);
+        if (index == 4) return ripples(p, t);
+        if (index == 5) return spiral(p, t);
+        if (index == 6) return mandala(p, t);
+        if (index == 7) return tunnel(p, t);
+        if (index == 8) return fractal(p, t);
         return flight(p, t);
     }
 
-    // The form laid over each one when things are intense enough. Never the costly flight.
+    // The form laid over each one when things are intense enough. Never one of the costly 3D ones.
     static int partnerOf(int index) {
-        const int table[8] = { 0, 2, 3, 1, 2, 4, 5, 3 };
-        return table[index & 7];
+        const int table[10] = { 0, 2, 1, 4, 3, 3, 5, 6, 6, 4 };
+        return table[clamp(index, 0, 9)];
     }
 
     static float band(Uniforms u, int i) {
@@ -414,7 +473,8 @@ enum TripShader {
         return col * (1.0 + shake * 0.9);                             // the letters start to glow
     }
 
-    fragment float4 trip_fragment(Raster in [[stage_in]], constant Uniforms &u [[buffer(0)]], texture2d<float> page [[texture(0)]]) {
+    fragment float4 trip_fragment(Raster in [[stage_in]], constant Uniforms &u [[buffer(0)]], texture2d<float> page [[texture(0)]],
+                                  texture2d<float> last [[texture(1)]]) {
         float t = u.a.x;
         float energy = u.a.w;
         float bass = u.d.y, treble = u.d.z;
@@ -432,7 +492,7 @@ enum TripShader {
         // And round it: bass at the top, treble at the bottom, the same on both sides.
         float react = u.e.w * lit;
         float r0 = length(p0);
-        bool deep = (cut > 0.5 ? coming : showing) >= 6 || (cut > 0.5 ? coming : showing) == 4;
+        bool deep = (cut > 0.5 ? coming : showing) >= 7 || (cut > 0.5 ? coming : showing) == 5;
         float along = clamp(r0 / 1.15, 0.0, 1.0);
         float ringLevel = spectrumAt(u, deep ? 1.0 - along : along);
         float sideLevel = spectrumAt(u, abs(atan2(p0.x, p0.y)) / 3.14159);
@@ -470,13 +530,32 @@ enum TripShader {
         col = pow(col, float3(0.92));
         float vignette = smoothstep(1.9, 0.35, length(p0));
         col *= 0.35 + 0.65 * vignette;
+
+        // Feedback: this frame is laid over the last one, which has drifted outward, turned a little
+        // and faded. Bright things leave trails that flow, and nothing is ever drawn from nothing.
+        {
+            constexpr sampler smp(filter::linear, address::clamp_to_edge);
+            float aspect = res.x / res.y;
+            float2 c = (in.uv - 0.5) * float2(aspect, 1.0);
+            c = spin(c, u.f.z) * (1.0 - u.f.y);
+            c += 0.0018 * float2(sin(c.y * 9.0 + u.e.z * 0.7), cos(c.x * 8.0 - u.e.z * 0.6));
+            float2 back = c / float2(aspect, 1.0) + 0.5;
+            float3 before = last.sample(smp, float2(back.x, 1.0 - back.y)).rgb * 0.955;
+            col = mix(col, max(col, before), u.f.x);
+        }
         if (u.e.y > 0.5 && u.e.x < 1.0) {
             float k = u.e.x;
             float3 before = melt(page, float2(in.uv.x, 1.0 - in.uv.y), res, k, u.e.z);
             float through = smoothstep(0.4, 1.0, k);
             col = mix(before, col + before * (1.0 - through) * 0.7, through);
         }
-        return float4(col * u.a.y, 1.0);
+        return float4(col, 1.0);
+    }
+
+    // The second step: the finished picture goes to the screen, faded in or out as a whole.
+    fragment float4 trip_show(Raster in [[stage_in]], constant float4 &fade [[buffer(0)]], texture2d<float> picture [[texture(0)]]) {
+        constexpr sampler smp(filter::linear, address::clamp_to_edge);
+        return float4(picture.sample(smp, float2(in.uv.x, 1.0 - in.uv.y)).rgb * fade.x, 1.0);
     }
     """
 }
@@ -490,6 +569,7 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         var c: SIMD4<Float>
         var d: SIMD4<Float>
         var e: SIMD4<Float>
+        var f: SIMD4<Float>
         var s0: SIMD4<Float>
         var s1: SIMD4<Float>
         var s2: SIMD4<Float>
@@ -516,11 +596,19 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         var introTime: Float = 0
         /// 0...1: how strongly the forms follow the spectrum. Zero unless sound is being heard.
         var reactive: Float = 0
+        /// How much of the last frame is kept, how fast it drifts outward and how fast it turns.
+        var trail: Float = 0.5
+        var drift: Float = 0.012
+        var twist: Float = 0.003
     }
 
     let device: MTLDevice
     private let queue: MTLCommandQueue
     private let pipeline: MTLRenderPipelineState
+    private let showPipeline: MTLRenderPipelineState
+    /// Two pictures, used in turn: each frame is drawn into one while reading the other.
+    private var pictures: [MTLTexture] = []
+    private var latest = 0
     var session = TripSession(start: Date())
     var control: TripControl?
     var audio: AudioTap?
@@ -571,15 +659,20 @@ final class TripRenderer: NSObject, MTKViewDelegate {
 
     /// The compiled shader, shared by every trip. Compiling takes a noticeable moment, so it is
     /// done once, ahead of time, and never while a trip is trying to start.
-    private static let compiled: (device: MTLDevice, pipeline: MTLRenderPipelineState)? = {
+    private static let compiled: (device: MTLDevice, pipeline: MTLRenderPipelineState, show: MTLRenderPipelineState)? = {
         guard let device = MTLCreateSystemDefaultDevice() else { return nil }
         do {
             let library = try device.makeLibrary(source: TripShader.source, options: nil)
+            // The picture is built in a high-precision texture, so a fading trail really reaches black.
             let descriptor = MTLRenderPipelineDescriptor()
             descriptor.vertexFunction = library.makeFunction(name: "trip_vertex")
             descriptor.fragmentFunction = library.makeFunction(name: "trip_fragment")
-            descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
-            return (device, try device.makeRenderPipelineState(descriptor: descriptor))
+            descriptor.colorAttachments[0].pixelFormat = .rgba16Float
+            let show = MTLRenderPipelineDescriptor()
+            show.vertexFunction = library.makeFunction(name: "trip_vertex")
+            show.fragmentFunction = library.makeFunction(name: "trip_show")
+            show.colorAttachments[0].pixelFormat = .bgra8Unorm
+            return (device, try device.makeRenderPipelineState(descriptor: descriptor), try device.makeRenderPipelineState(descriptor: show))
         } catch {
             NSLog("Sundown: the trip shader did not compile: \(error)")
             return nil
@@ -595,11 +688,12 @@ final class TripRenderer: NSObject, MTKViewDelegate {
 
     static func make() -> TripRenderer? {
         guard let compiled, let queue = compiled.device.makeCommandQueue() else { return nil }
-        return TripRenderer(device: compiled.device, pipeline: compiled.pipeline, queue: queue)
+        return TripRenderer(device: compiled.device, pipeline: compiled.pipeline, show: compiled.show, queue: queue)
     }
 
-    private init(device: MTLDevice, pipeline: MTLRenderPipelineState, queue: MTLCommandQueue) {
+    private init(device: MTLDevice, pipeline: MTLRenderPipelineState, show: MTLRenderPipelineState, queue: MTLCommandQueue) {
         self.pipeline = pipeline
+        self.showPipeline = show
         self.device = device
         self.queue = queue
         super.init()
@@ -616,20 +710,62 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         return Float(max(0, fade))
     }
 
+    /// Makes the two working pictures, at the size being drawn (within reason), cleared to black.
+    private func preparePictures(for size: CGSize) -> Bool {
+        let longest = max(size.width, size.height)
+        let shrink = longest > 2560 ? 2560 / longest : 1
+        let width = max(1, Int(size.width * shrink)), height = max(1, Int(size.height * shrink))
+        if pictures.count == 2, pictures[0].width == width, pictures[0].height == height { return true }
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: width, height: height, mipmapped: false)
+        descriptor.usage = [.renderTarget, .shaderRead]
+        descriptor.storageMode = .private
+        pictures = (0..<2).compactMap { _ in device.makeTexture(descriptor: descriptor) }
+        guard pictures.count == 2, let buffer = queue.makeCommandBuffer() else { return false }
+        for picture in pictures {
+            let clear = MTLRenderPassDescriptor()
+            clear.colorAttachments[0].texture = picture
+            clear.colorAttachments[0].loadAction = .clear
+            clear.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
+            clear.colorAttachments[0].storeAction = .store
+            buffer.makeRenderCommandEncoder(descriptor: clear)?.endEncoding()
+        }
+        buffer.commit()
+        return true
+    }
+
+    /// Draws one frame: first the picture, built on the last one; then that picture onto `pass`'s target.
     private func encode(into pass: MTLRenderPassDescriptor, buffer: MTLCommandBuffer, frame: Frame, fade: Float, size: CGSize) {
+        guard preparePictures(for: size) else { return }
         func four(_ from: Int) -> SIMD4<Float> { SIMD4(frame.bands[from], frame.bands[from + 1], frame.bands[from + 2], frame.bands[from + 3]) }
         var uniforms = Uniforms(a: SIMD4(frame.time, fade, frame.swell, frame.energy),
                                 b: SIMD4(Float(size.width), Float(size.height), 0.014 + 0.02 * frame.level, 0.82 + 0.3 * frame.level),
                                 c: SIMD4(frame.hue, frame.saturation, Float(frame.showing), Float(frame.coming)),
                                 d: SIMD4(frame.cut, frame.bass, frame.treble, frame.spectrum),
                                 e: SIMD4(frame.intro, hasPage ? 1 : 0, frame.introTime, frame.reactive),
+                                f: SIMD4(frame.trail, frame.drift, frame.twist, 0),
                                 s0: four(0), s1: four(4), s2: four(8), s3: four(12))
-        guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
-        encoder.setRenderPipelineState(pipeline)
-        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
-        encoder.setFragmentTexture(page, index: 0)
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        encoder.endEncoding()
+        let target = 1 - latest
+        let build = MTLRenderPassDescriptor()
+        build.colorAttachments[0].texture = pictures[target]
+        build.colorAttachments[0].loadAction = .dontCare
+        build.colorAttachments[0].storeAction = .store
+        if let encoder = buffer.makeRenderCommandEncoder(descriptor: build) {
+            encoder.setRenderPipelineState(pipeline)
+            encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+            encoder.setFragmentTexture(page, index: 0)
+            encoder.setFragmentTexture(pictures[latest], index: 1)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encoder.endEncoding()
+        }
+        latest = target
+        var fading = SIMD4<Float>(fade, 0, 0, 0)
+        if let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) {
+            encoder.setRenderPipelineState(showPipeline)
+            encoder.setFragmentBytes(&fading, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
+            encoder.setFragmentTexture(pictures[latest], index: 0)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encoder.endEncoding()
+        }
     }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
@@ -736,6 +872,12 @@ final class TripRenderer: NSObject, MTKViewDelegate {
             let clockSwell = TripLink.pulses(playing.state) ? powf(1 - (beat - floorf(beat)), 2) * (0.7 + 0.6 * frame.level) : 0
             frame.swell += (clockSwell - frame.swell) * min(1, dt * 9)
         }
+        // Trails: each form keeps its own share of the last frame. The bass pushes the old picture
+        // outward a little faster, so trails stream away from the centre on a kick.
+        let shown = cutStarted == nil ? frame.showing : frame.coming
+        frame.trail += (TripShader.trail[min(TripShader.trail.count - 1, max(0, shown))] - frame.trail) * ease
+        frame.drift = 0.008 + 0.012 * frame.energy + 0.014 * frame.bass
+        frame.twist = 0.0025 + 0.004 * frame.energy
         // The picture's own clock: slow in the quiet, quick when it is loud.
         frame.time += dt * (0.8 + 0.4 * frame.level) * (0.55 + 0.65 * frame.energy)
 
@@ -746,19 +888,28 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         }
     }
 
-    /// One frame as an image, for checking the look without a window.
-    func still(_ frame: Frame, size: CGSize) -> NSImage? {
+    /// A moment as an image, for checking the look without a window. A few frames are drawn in a row
+    /// first, a sixtieth of a second apart, so the trails that feedback leaves are in the picture.
+    func still(_ frame: Frame, size: CGSize, frames: Int = 36) -> NSImage? {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: Int(size.width), height: Int(size.height), mipmapped: false)
         descriptor.usage = [.renderTarget]
         descriptor.storageMode = .shared
-        guard let texture = device.makeTexture(descriptor: descriptor), let buffer = queue.makeCommandBuffer() else { return nil }
-        let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = texture
-        pass.colorAttachments[0].loadAction = .clear
-        pass.colorAttachments[0].storeAction = .store
-        encode(into: pass, buffer: buffer, frame: frame, fade: 1, size: size)
-        buffer.commit()
-        buffer.waitUntilCompleted()
+        guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
+        pictures = []       // start from black, not from whatever was drawn before
+        for step in 0..<max(1, frames) {
+            guard let buffer = queue.makeCommandBuffer() else { return nil }
+            var moment = frame
+            let back = Float(max(1, frames) - 1 - step) / 60
+            moment.time = frame.time - back * (0.55 + 0.65 * frame.energy)
+            moment.introTime = frame.introTime - back
+            let pass = MTLRenderPassDescriptor()
+            pass.colorAttachments[0].texture = texture
+            pass.colorAttachments[0].loadAction = .clear
+            pass.colorAttachments[0].storeAction = .store
+            encode(into: pass, buffer: buffer, frame: moment, fade: 1, size: size)
+            buffer.commit()
+            buffer.waitUntilCompleted()
+        }
         let width = texture.width, height = texture.height
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
         texture.getBytes(&bytes, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)

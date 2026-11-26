@@ -269,10 +269,11 @@ enum Snapshot {
             }
             // A made-up spectrum: strong bass falling away to the treble.
             let bands = (0..<SpectrumAnalyzer.bandCount).map { Float(0.95 - 0.045 * Double($0) + 0.18 * sin(Double($0) * 1.9)) }
-            for (index, name) in ["dark", "flower", "web", "ripples", "spiral", "mandala", "tunnel", "flight"].enumerated() {
+            for (index, name) in ["dark", "lava", "flower", "web", "ripples", "spiral", "mandala", "tunnel", "fractal", "flight"].enumerated() {
                 var frame = TripRenderer.Frame(time: 20 + Float(index) * 9, showing: index, coming: index, energy: TripShader.energy[index])
+                frame.trail = TripShader.trail[index]
                 // The louder forms are shown as the music would drive them.
-                if index >= 3 {
+                if index >= 4 {
                     frame.bass = 0.7
                     frame.treble = 0.5
                     frame.bands = bands
@@ -280,7 +281,7 @@ enum Snapshot {
                 }
                 write(frame, name)
                 // The same moment with a different sound, to show the form itself changing with it.
-                if index == 5 || index == 3 {
+                if index == 6 || index == 4 {
                     frame.bands = bands.reversed()
                     write(frame, name + "-treble-heavy")
                 }
@@ -291,12 +292,12 @@ enum Snapshot {
             if let picture = before.cgImage {
                 trip.setPage(picture)
                 for (name, progress) in [("melt-1", 0.3), ("melt-2", 0.55), ("melt-3", 0.78), ("melt-4", 0.93)] {
-                    write(TripRenderer.Frame(time: 6, showing: 1, coming: 1, energy: 0.3, intro: Float(progress),
+                    write(TripRenderer.Frame(time: 6, showing: 2, coming: 2, energy: 0.3, intro: Float(progress),
                                              introTime: Float(progress * TripRenderer.introSeconds)), name)
                 }
             }
             let look = TripLink.signature(title: "Neon Causeway", artist: "The Tidewaters")
-            write(TripRenderer.Frame(time: 60, showing: 3, coming: 5, cut: 0.5, energy: 0.7, hue: Float(look.hue), saturation: Float(look.saturation),
+            write(TripRenderer.Frame(time: 60, showing: 4, coming: 6, cut: 0.5, energy: 0.7, hue: Float(look.hue), saturation: Float(look.saturation),
                                      bass: 0.5, treble: 0.4, bands: bands, reactive: 1), "cut-with-song-colours")
         } else {
             print("could not render the trip: no Metal device, or the shader failed to compile")
