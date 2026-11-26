@@ -244,6 +244,18 @@ enum Snapshot {
                     print(url.path)
                 }
             }
+            // The same scene as two different songs would colour it, and mid-cut to another scene.
+            for (name, title) in [("song-a", "Neon Causeway"), ("song-b", "Opus")] {
+                let look = TripLink.signature(title: title, artist: nil)
+                let link = TripRenderer.Link(hue: Float(look.hue), saturation: Float(look.saturation), level: 0.9, pulse: 1,
+                                             cutTo: Float(look.scene), cut: name == "song-b" ? 0.5 : 0)
+                if let image = trip.still(time: TripShader.sceneSeconds + 7.5, size: CGSize(width: 1240, height: 760), link: link),
+                   let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                    let url = folder.appendingPathComponent("trip-\(name).png")
+                    try? png.write(to: url)
+                    print(url.path)
+                }
+            }
         } else {
             print("could not render the trip: no Metal device, or the shader failed to compile")
         }

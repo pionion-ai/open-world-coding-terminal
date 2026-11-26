@@ -31,7 +31,9 @@ enum TripShader {
     #include <metal_stdlib>
     using namespace metal;
 
-    struct Uniforms { float4 a; float4 b; };   // a: time, fade, pulse, scene offset   b: width, height
+    // a: time, fade, pulse, scene offset   b: width, height, warp, gain
+    // c: hue turn, saturation, scene being cut to, how far that cut has gone
+    struct Uniforms { float4 a; float4 b; float4 c; };
     struct Raster { float4 position [[position]]; float2 uv; };
 
     vertex Raster trip_vertex(uint vid [[vertex_id]]) {
@@ -159,6 +161,13 @@ enum TripShader {
         return col;
     }
 
+    // Turns every colour round the wheel by the same angle, about the grey axis.
+    static float3 turnHue(float3 c, float turns) {
+        float a = turns * 6.28318;
+        float3 k = float3(0.57735);
+        return c * cos(a) + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - cos(a));
+    }
+
     static float3 scene(int index, float2 p, float t) {
         if (index == 0) return tunnel(p, t);
         if (index == 1) return mandala(p, t);
@@ -171,7 +180,7 @@ enum TripShader {
         float2 res = u.b.xy;
         float2 p = (in.uv * 2.0 - 1.0) * float2(res.x / res.y, 1.0);
         p *= 1.0 - 0.018 * u.a.z;                                     // a gentle pulse in size, never in brightness
-        p += 0.022 * float2(sin(p.y * 3.7 + t * 0.9), cos(p.x * 3.1 - t * 0.7));  // everything breathes
+        p += u.b.z * float2(sin(p.y * 3.7 + t * 0.9), cos(p.x * 3.1 - t * 0.7));  // everything breathes, more as the song builds
 
         float phase = t / \(sceneSeconds) + u.a.w;
         int index = int(fmod(floor(phase), 4.0));
@@ -179,6 +188,13 @@ enum TripShader {
         float3 col = scene(index, p, t);
         float cross = smoothstep(0.86, 1.0, f);
         if (cross > 0.0) col = mix(col, scene((index + 1) % 4, p, t), cross);
+        // A new song cuts to its own scene.
+        if (u.c.w > 0.0) col = mix(col, scene(int(u.c.z), p, t), smoothstep(0.0, 1.0, u.c.w));
+
+        col *= u.b.w;
+        col = turnHue(col, u.c.x);
+        float grey = dot(max(col, 0.0), float3(0.299, 0.587, 0.114));
+        col = max(mix(float3(grey), col, u.c.y), 0.0);
 
         col = 1.0 - exp(-col * 1.35);                                 // soft roll-off instead of clipping
         col = pow(col, float3(0.92));
@@ -194,7 +210,28 @@ final class TripRenderer: NSObject, MTKViewDelegate {
     private struct Uniforms {
         var a: SIMD4<Float>
         var b: SIMD4<Float>
+        var c: SIMD4<Float>
     }
+
+    /// What the picture takes from the music at one moment.
+    struct Link {
+        var hue: Float = 0
+        var saturation: Float = 1
+        /// 0...1 through the song.
+        var level: Float = 0.5
+        /// 0...1, how strongly it swells on the beat.
+        var pulse: Float = 1
+        var cutTo: Float = 0
+        var cut: Float = 0
+    }
+
+    // The link to the music, eased frame by frame so nothing ever jumps.
+    private var link = Link()
+    private var song: String?
+    private var clock: Float = 0
+    private var lastFrame: Date?
+    private var cutStarted: Date?
+    static let cutSeconds: TimeInterval = 2.4
 
     let device: MTLDevice
     private let queue: MTLCommandQueue
@@ -229,11 +266,14 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         return Float(max(0, fade))
     }
 
-    private func encode(into pass: MTLRenderPassDescriptor, buffer: MTLCommandBuffer, time: Float, fade: Float, size: CGSize) {
-        // 140 beats a minute, the usual psytrance tempo: a soft swell on each beat.
+    private func encode(into pass: MTLRenderPassDescriptor, buffer: MTLCommandBuffer, time: Float, fade: Float, size: CGSize,
+                        link: Link = Link()) {
+        // 140 beats a minute, the usual psytrance tempo: a soft swell on each beat, while music plays.
         let beat = time * 140 / 60
-        let pulse = powf(1 - (beat - floorf(beat)), 3)
-        var uniforms = Uniforms(a: SIMD4(time, fade, pulse, firstScene), b: SIMD4(Float(size.width), Float(size.height), 0, 0))
+        let pulse = powf(1 - (beat - floorf(beat)), 3) * link.pulse * (0.7 + 0.6 * link.level)
+        var uniforms = Uniforms(a: SIMD4(time, fade, pulse, firstScene),
+                                b: SIMD4(Float(size.width), Float(size.height), 0.014 + 0.02 * link.level, 0.82 + 0.3 * link.level),
+                                c: SIMD4(link.hue, link.saturation, link.cutTo, link.cut))
         guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
@@ -247,14 +287,58 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         guard let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
               let buffer = queue.makeCommandBuffer() else { return }
         let now = Date()
-        encode(into: pass, buffer: buffer, time: Float(now.timeIntervalSince(session.start)), fade: Self.fade(session, at: now),
-               size: view.drawableSize)
+        follow(RadioModel.shared, at: now)
+        encode(into: pass, buffer: buffer, time: clock, fade: Self.fade(session, at: now), size: view.drawableSize, link: link)
         buffer.present(drawable)
         buffer.commit()
     }
 
+    /// Reads what the radio knows and eases the picture toward it: the song's colours and scene,
+    /// how far through it is, and whether it is playing.
+    private func follow(_ radio: RadioModel, at now: Date) {
+        let dt = Float(min(0.1, lastFrame.map { now.timeIntervalSince($0) } ?? 0))
+        lastFrame = now
+        let playing = radio.now
+        let ease = min(1, dt * 1.2)
+
+        // The picture's own clock runs a little faster as the song goes on.
+        let level = Float(TripLink.level(position: radio.position(at: now), duration: playing.duration))
+        link.level += (level - link.level) * ease
+        clock += dt * (0.8 + 0.4 * link.level)
+        link.pulse += ((TripLink.pulses(playing.state) ? 1 : 0) - link.pulse) * ease
+
+        let key = playing.track.map { Soundtrack.key(title: $0, artist: playing.artist) }
+        if let title = playing.track, let key {
+            let look = TripLink.signature(title: title, artist: playing.artist)
+            link.hue += Float(TripLink.hueStep(from: Double(link.hue), to: look.hue)) * ease * 0.6
+            link.hue -= floorf(link.hue)
+            link.saturation += (Float(look.saturation) - link.saturation) * ease
+            if key != song {
+                if song == nil && clock < 1 {
+                    // The song already playing when the trip starts: open on its scene and colours at once.
+                    firstScene = Float(look.scene)
+                    link.hue = Float(look.hue)
+                    link.saturation = Float(look.saturation)
+                } else if cutStarted == nil {
+                    link.cutTo = Float(look.scene)
+                    cutStarted = now
+                }
+                song = key
+            }
+        }
+        // A cut in progress: once it is complete, the running order is moved so that scene is simply "now".
+        if let started = cutStarted {
+            link.cut = Float(min(1, now.timeIntervalSince(started) / Self.cutSeconds))
+            if link.cut >= 1 {
+                firstScene = link.cutTo - clock / TripShader.sceneSeconds
+                link.cut = 0
+                cutStarted = nil
+            }
+        }
+    }
+
     /// One frame as an image, for checking the look without a window.
-    func still(time: Float, size: CGSize) -> NSImage? {
+    func still(time: Float, size: CGSize, link: Link = Link()) -> NSImage? {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: Int(size.width), height: Int(size.height), mipmapped: false)
         descriptor.usage = [.renderTarget]
         descriptor.storageMode = .shared
@@ -263,7 +347,7 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         pass.colorAttachments[0].texture = texture
         pass.colorAttachments[0].loadAction = .clear
         pass.colorAttachments[0].storeAction = .store
-        encode(into: pass, buffer: buffer, time: time, fade: 1, size: size)
+        encode(into: pass, buffer: buffer, time: time, fade: 1, size: size, link: link)
         buffer.commit()
         buffer.waitUntilCompleted()
         let width = texture.width, height = texture.height
@@ -284,7 +368,7 @@ private struct TripCanvas: NSViewRepresentable {
 
     func makeCoordinator() -> TripRenderer? {
         let renderer = TripRenderer()
-        // Open on a different scene each time.
+        // Open on a different scene each time; a song that is playing overrides this with its own.
         renderer?.firstScene = Float(Int(session.start.timeIntervalSince1970) % 4)
         return renderer
     }
@@ -310,6 +394,7 @@ struct TripView: View {
     var job: String
     var working: Bool
     var end: () -> Void
+    @ObservedObject private var radio = RadioModel.shared
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -318,6 +403,9 @@ struct TripView: View {
             VStack(spacing: 3) {
                 Text(working ? job : "Claude is idle").font(Theme.mono(11.5, weight: .bold)).foregroundStyle(Theme.text.opacity(0.75))
                     .lineLimit(1).truncationMode(.middle)
+                if radio.isPlaying, let song = radio.now.line {
+                    Text("♪ \(song)").font(Theme.prose(11.5, bold: true)).foregroundStyle(Theme.yellow.opacity(0.85)).lineLimit(1)
+                }
                 Text(working ? "You come back the moment Claude finishes. Any key ends the trip." : "Any key ends the trip.")
                     .font(Theme.prose(11, italic: true)).foregroundStyle(Theme.text.opacity(0.5))
             }

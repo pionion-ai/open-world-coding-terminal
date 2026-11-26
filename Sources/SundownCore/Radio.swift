@@ -246,3 +246,49 @@ public final class RadioStationStore {
         try? data.write(to: file, options: .atomic)
     }
 }
+
+/// How the trip visualiser follows the music, from the little the radio knows about it.
+public enum TripLink {
+    /// A song's look: where its colours sit, how strong they are, and which scene it opens on.
+    public struct Signature: Equatable, Sendable {
+        /// 0..<1, a turn round the colour wheel.
+        public var hue: Double
+        /// 0.8...1.2
+        public var saturation: Double
+        /// 0...3
+        public var scene: Int
+    }
+
+    public static let sceneCount = 4
+
+    /// The same song always gets the same look. Uses its own hash, because Swift's changes every launch.
+    public static func signature(title: String, artist: String?) -> Signature {
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in (title + "\u{1F}" + (artist ?? "")).lowercased().utf8 {
+            hash = (hash ^ UInt64(byte)) &* 0x0000_0100_0000_01B3
+        }
+        let hue = Double(hash % 3600) / 3600
+        let saturation = 0.8 + Double((hash >> 16) % 400) / 1000
+        return Signature(hue: hue, saturation: saturation, scene: Int((hash >> 40) % UInt64(sceneCount)))
+    }
+
+    /// How far through the song, 0...1: calm at the start, fullest near the end. Half when unknown.
+    public static func level(position: Double?, duration: Double?) -> Double {
+        guard let position, let duration, duration > 0 else { return 0.5 }
+        return min(1, max(0, position / duration))
+    }
+
+    /// Whether the picture should swell on the beat: yes while music plays, no while it is paused
+    /// or stopped. With the radio not in use there is nothing to go by, so it keeps its own beat.
+    public static func pulses(_ state: NowPlaying.State) -> Bool {
+        state == .playing || state == .off
+    }
+
+    /// The shortest way round the colour wheel from one hue to another, as a signed part of a turn.
+    public static func hueStep(from: Double, to: Double) -> Double {
+        var step = (to - from).truncatingRemainder(dividingBy: 1)
+        if step > 0.5 { step -= 1 }
+        if step < -0.5 { step += 1 }
+        return step
+    }
+}

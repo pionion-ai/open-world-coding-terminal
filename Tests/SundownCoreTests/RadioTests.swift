@@ -38,6 +38,33 @@ final class RadioTests: XCTestCase {
         XCTAssertFalse(RadioScript.status(.music).contains("/ 1000"))
     }
 
+    func testASongAlwaysGetsTheSameLook() {
+        let opus = TripLink.signature(title: "Opus", artist: "Eric Prydz")
+        XCTAssertEqual(opus, TripLink.signature(title: "OPUS", artist: "eric prydz"), "whatever its capitals")
+        XCTAssertNotEqual(opus, TripLink.signature(title: "Opus", artist: "Someone Else"))
+        XCTAssertEqual(opus, TripLink.Signature(hue: opus.hue, saturation: opus.saturation, scene: opus.scene))
+        for title in ["A", "Neon Causeway", "Low Tide Drive", "ü", ""] {
+            let look = TripLink.signature(title: title, artist: nil)
+            XCTAssertTrue((0..<1).contains(look.hue), title)
+            XCTAssertTrue((0.8...1.2).contains(look.saturation), title)
+            XCTAssertTrue((0..<TripLink.sceneCount).contains(look.scene), title)
+        }
+        let scenes = Set((0..<40).map { TripLink.signature(title: "Song \($0)", artist: nil).scene })
+        XCTAssertEqual(scenes.count, TripLink.sceneCount, "songs spread over every scene")
+    }
+
+    func testTripFollowsTheSongsProgressAndState() {
+        XCTAssertEqual(TripLink.level(position: 60, duration: 240), 0.25)
+        XCTAssertEqual(TripLink.level(position: 999, duration: 240), 1)
+        XCTAssertEqual(TripLink.level(position: nil, duration: nil), 0.5, "no song: the middle setting")
+        XCTAssertTrue(TripLink.pulses(.playing))
+        XCTAssertFalse(TripLink.pulses(.paused))
+        XCTAssertFalse(TripLink.pulses(.stopped))
+        XCTAssertTrue(TripLink.pulses(.off), "radio not in use: keep its own beat")
+        XCTAssertEqual(TripLink.hueStep(from: 0.9, to: 0.1), 0.2, accuracy: 1e-9, "the short way round the wheel")
+        XCTAssertEqual(TripLink.hueStep(from: 0.1, to: 0.9), -0.2, accuracy: 1e-9)
+    }
+
     func testScratchTurnsBecomeSeconds() {
         XCTAssertEqual(Scratch.seconds(forTurn: 2 * .pi), 6, accuracy: 1e-9)
         XCTAssertEqual(Scratch.seconds(forTurn: -.pi), -3, accuracy: 1e-9, "anticlockwise goes back")
