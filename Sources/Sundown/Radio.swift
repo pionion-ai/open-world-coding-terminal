@@ -69,6 +69,25 @@ final class RadioModel: ObservableObject {
         run(RadioScript.transport(action, on: player)) { [weak self] _ in self?.refresh() }
     }
 
+    // MARK: Scratch
+
+    private var resumeAfterScratch = false
+
+    /// A hand lands on the record: the music stops under it.
+    func scratchBegan() {
+        resumeAfterScratch = isPlaying
+        if isPlaying { run(RadioScript.transport(.pause, on: player)) { _ in } }
+    }
+
+    /// The hand lifts: the track jumps by however far the record was turned, and carries on.
+    func scratchEnded(seconds: Double) {
+        let resume = resumeAfterScratch
+        resumeAfterScratch = false
+        guard abs(seconds) >= 0.2 || resume else { return }
+        if abs(seconds) >= 0.2 { flash(String(format: "SCRATCHED %@%.0f S", seconds < 0 ? "−" : "+", abs(seconds))) }
+        run(RadioScript.scratch(by: seconds, resume: resume, on: player)) { [weak self] _ in self?.refresh() }
+    }
+
     func tuneIn() {
         guard requireInstalled(), stations.indices.contains(selected) else { return }
         let station = stations[selected]
@@ -411,6 +430,11 @@ struct RadioView: View {
     /// Degrees the station ring is turned, so the selected station sits under the needle.
     @State private var turn = 0.0
     @State private var staticUntil = Date.distantPast
+    // Scratching: how far the record has been dragged round, and where the pointer last was.
+    @State private var scratchTurn = 0.0
+    @State private var scratchLast: (angle: Double, at: Date)?
+    @State private var scratching = false
+    @State private var scratchSound = ScratchSound()
 
     private let inner: CGFloat = 104
     private let outer: CGFloat = 188
@@ -478,8 +502,22 @@ struct RadioView: View {
                     }
                     .rotationEffect(.degrees(turn))
                     Spectrum(playing: radio.isPlaying, inner: inner - 26, outer: inner - 4)
-                    Record(playing: radio.isPlaying).frame(width: (inner - 30) * 2, height: (inner - 30) * 2)
-                    nowPlaying.frame(width: (inner - 34) * 2, height: (inner - 34) * 2)
+                    Record(playing: radio.isPlaying && !scratching).frame(width: (inner - 30) * 2, height: (inner - 30) * 2)
+                        .rotationEffect(.radians(scratchTurn))
+                    if scratching {
+                        let seconds = Scratch.seconds(forTurn: scratchTurn)
+                        Text(String(format: "%@%.0fs", seconds < 0 ? "−" : "+", abs(seconds))).font(Theme.poster(30)).foregroundStyle(Theme.text)
+                            .shadow(color: Theme.ink, radius: 0, x: 2, y: 2).allowsHitTesting(false)
+                    } else {
+                        nowPlaying.frame(width: (inner - 34) * 2, height: (inner - 34) * 2)
+                    }
+                    // The record itself is the scratch pad, once a track is loaded.
+                    if radio.now.track != nil {
+                        Circle().fill(Color.white.opacity(0.001)).frame(width: (inner - 30) * 2, height: (inner - 30) * 2)
+                            .gesture(scratchGesture(radius: inner - 30))
+                            .help("Drag the record round to scratch: clockwise skips ahead, anticlockwise goes back")
+                            .accessibilityLabel("Record. Drag to scratch.")
+                    }
                     needle
                     StaticBurst(until: staticUntil).frame(width: outer * 2, height: outer * 2).clipShape(Circle()).allowsHitTesting(false)
                 }
@@ -504,7 +542,7 @@ struct RadioView: View {
                     }
                     BandButton(title: radio.lineVisible ? "HIDE TOP LINE" : "SHOW TOP LINE", color: Theme.teal) { radio.lineVisible.toggle() }
                 }
-                Text("←→ DIAL     ⏎ TUNE IN     SPACE PLAY/PAUSE     N NEXT     P PREVIOUS     ⌘⇧R TOP LINE     ESC CLOSE")
+                Text("←→ DIAL     ⏎ TUNE IN     SPACE PLAY/PAUSE     N NEXT     P PREVIOUS     DRAG THE RECORD TO SCRATCH     ESC CLOSE")
                     .font(Theme.mono(9.5, weight: .bold)).tracking(1).foregroundStyle(Theme.text.opacity(0.6))
                     .lineLimit(1).minimumScaleFactor(0.6)
             }
@@ -562,6 +600,35 @@ struct RadioView: View {
                 .offset(x: cos(radians) * middle, y: sin(radians) * middle)
         }
         .animation(.spring(duration: 0.25), value: selected)
+    }
+
+    /// Dragging round the record's centre turns it, makes the scratch noise and, on release, moves the track.
+    private func scratchGesture(radius: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 3)
+            .onChanged { drag in
+                let angle = Scratch.angle(x: drag.location.x, y: drag.location.y, centreX: radius, centreY: radius)
+                let now = Date()
+                guard let last = scratchLast else {
+                    scratchLast = (angle, now)
+                    scratchTurn = 0
+                    scratching = true
+                    scratchSound.start()
+                    radio.scratchBegan()
+                    return
+                }
+                let step = Scratch.turn(from: last.angle, to: angle)
+                scratchTurn += step
+                scratchSound.drag(speed: step / max(0.004, now.timeIntervalSince(last.at)))
+                scratchLast = (angle, now)
+            }
+            .onEnded { _ in
+                guard scratching else { return }
+                radio.scratchEnded(seconds: Scratch.seconds(forTurn: scratchTurn))
+                scratchSound.stop()
+                scratchLast = nil
+                scratching = false
+                withAnimation(.easeOut(duration: 0.35)) { scratchTurn = 0 }
+            }
     }
 
     /// The fixed pointer at the top that the ring turns under.

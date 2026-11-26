@@ -3,6 +3,26 @@ import AppKit
 @testable import SundownCore
 
 final class RadioTests: XCTestCase {
+    func testScratchTurnsTakeTheShortWayRound() {
+        XCTAssertEqual(Scratch.turn(from: 0.1, to: 0.4), 0.3, accuracy: 1e-9)
+        XCTAssertEqual(Scratch.turn(from: 3.1, to: -3.1), 2 * .pi - 6.2, accuracy: 1e-9, "crossing the 180° line is a small step forward")
+        XCTAssertEqual(Scratch.turn(from: -3.1, to: 3.1), -(2 * .pi - 6.2), accuracy: 1e-9)
+        XCTAssertEqual(Scratch.angle(x: 10, y: 20, centreX: 10, centreY: 10), .pi / 2, accuracy: 1e-9, "straight down on screen")
+    }
+
+    func testScratchTurnsBecomeSeconds() {
+        XCTAssertEqual(Scratch.seconds(forTurn: 2 * .pi), 6, accuracy: 1e-9)
+        XCTAssertEqual(Scratch.seconds(forTurn: -.pi), -3, accuracy: 1e-9, "anticlockwise goes back")
+    }
+
+    func testScratchScriptSeeksAndResumes() {
+        let script = RadioScript.scratch(by: -4.5, resume: true, on: .spotify)
+        XCTAssertTrue(script.contains("(player position) + (-4.50)"))
+        XCTAssertTrue(script.contains("if p < 0 then set p to 0"))
+        XCTAssertTrue(script.contains("play"))
+        XCTAssertFalse(RadioScript.scratch(by: 2, resume: false, on: .music).contains("\n    play"))
+    }
+
     func testSpotifyLinkBecomesURI() {
         XCTAssertEqual(RadioStation.spotifyURI(from: "https://open.spotify.com/playlist/37i9dQZF1DX4sWSpwq3LiO?si=abc123"),
                        "spotify:playlist:37i9dQZF1DX4sWSpwq3LiO")

@@ -117,6 +117,17 @@ public enum RadioScript {
         }
     }
 
+    /// Moves the playhead by `seconds` (negative goes back, never before the start) and,
+    /// when `resume` is set, starts playing again: the end of a scratch.
+    public static func scratch(by seconds: Double, resume: Bool, on player: RadioPlayer) -> String {
+        tell(player, """
+            set p to (player position) + (\(String(format: "%.2f", seconds)))
+            if p < 0 then set p to 0
+            set player position to p
+            \(resume ? "play" : "")
+        """)
+    }
+
     public static func play(_ station: RadioStation, on player: RadioPlayer) -> String {
         switch player {
         case .spotify: return tell(player, "play track \(quote(station.target))")
@@ -136,6 +147,31 @@ public enum RadioScript {
         var seen = Set<String>()
         return output.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+}
+
+/// The arithmetic of dragging the record round.
+public enum Scratch {
+    /// How far one full turn of the record moves the track.
+    public static let secondsPerTurn = 6.0
+
+    /// The angle of a point round a centre, in radians, clockwise on screen (y downward).
+    public static func angle(x: Double, y: Double, centreX: Double, centreY: Double) -> Double {
+        atan2(y - centreY, x - centreX)
+    }
+
+    /// The smallest turn that takes one angle to another: never more than half a turn either way,
+    /// so crossing the 180° line does not read as a full spin backwards.
+    public static func turn(from: Double, to: Double) -> Double {
+        var delta = (to - from).truncatingRemainder(dividingBy: 2 * .pi)
+        if delta > .pi { delta -= 2 * .pi }
+        if delta <= -.pi { delta += 2 * .pi }
+        return delta
+    }
+
+    /// Clockwise turns go forward in the track.
+    public static func seconds(forTurn radians: Double) -> Double {
+        radians / (2 * .pi) * secondsPerTurn
     }
 }
 
