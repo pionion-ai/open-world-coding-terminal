@@ -466,3 +466,51 @@ enum CaptureTest {
         save(WindowPicture.take(of: root, text: text), "capture-with-text")
     }
 }
+
+
+/// Developer aid: `Sundown --trip-check <folder>` plays every change from one Trip form to another
+/// and reports the ones where the picture jumps: where one frame differs from the next far more
+/// than it does while either form runs alone. It also saves five moments of a few changes.
+@MainActor
+enum TripCheck {
+    static func run(into folder: URL) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        guard let trip = TripRenderer.make() else {
+            print("could not check the trip: no Metal device, or the shader failed to compile")
+            return
+        }
+        let names = TripControl.names
+        var reports: [TripRenderer.ChangeReport] = []
+        for from in names.indices {
+            for to in names.indices where to != from {
+                if let report = trip.measureChange(from: from, to: to) { reports.append(report) }
+            }
+        }
+        // A change is a jump when its worst frame-to-frame difference is far above what the forms do alone.
+        func ratio(_ report: TripRenderer.ChangeReport) -> Double { report.worst / max(report.steady, 1.5) }
+        let sorted = reports.sorted { ratio($0) > ratio($1) }
+        print("changes measured: \(reports.count)")
+        print(String(format: "largest frame-to-frame difference in any change: %.1f of 255", reports.map(\.worst).max() ?? 0))
+        print("the ten roughest, as worst change against the forms' own movement:")
+        for report in sorted.prefix(10) {
+            print(String(format: "  %5.1fx  worst %5.1f at %3.0f%%  alone %4.1f   %@ -> %@", ratio(report), report.worst, report.worstAt * 100,
+                         report.steady, names[report.from], names[report.to]))
+        }
+        print(String(format: "median: %.1fx", ratio(sorted[sorted.count / 2])))
+        let rough = sorted.filter { ratio($0) > 4 }
+        print("changes more than 4x rougher than the forms themselves: \(rough.count)")
+
+        for (from, to) in [(6, 10), (12, 0), (0, 1), (9, 6), (8, 11), (2, 3)] {
+            guard let report = trip.measureChange(from: from, to: to, size: CGSize(width: 480, height: 300), pictures: true),
+                  !report.moments.isEmpty else { continue }
+            let strip = NSImage(size: NSSize(width: 480 * report.moments.count, height: 300))
+            strip.lockFocus()
+            for (index, moment) in report.moments.enumerated() { moment.draw(in: NSRect(x: 480 * index, y: 0, width: 480, height: 300)) }
+            strip.unlockFocus()
+            if let tiff = strip.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                let name = "change-\(names[from])-to-\(names[to])".lowercased().replacingOccurrences(of: " ", with: "-").replacingOccurrences(of: "'", with: "")
+                try? png.write(to: folder.appendingPathComponent(name + ".png"))
+            }
+        }
+    }
+}

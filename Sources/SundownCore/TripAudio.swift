@@ -206,3 +206,39 @@ public struct TripDirector: Equatable, Sendable {
         }
     }
 }
+
+/// The change from one form to the next. One change at a time: a new target that arrives while a
+/// change is under way waits for it to finish, so the picture never jumps part-way through.
+public struct TripCut: Equatable, Sendable {
+    /// How long a change takes.
+    public static let seconds = 2.6
+
+    public private(set) var showing: Int
+    public private(set) var coming: Int
+    /// 0 when nothing is changing; otherwise how far the change has gone, up to 1.
+    public private(set) var progress = 0.0
+    public private(set) var cutting = false
+
+    public init(showing: Int) {
+        self.showing = showing
+        coming = showing
+    }
+
+    /// The form the picture is, or is becoming.
+    public var shown: Int { cutting ? coming : showing }
+
+    public mutating func update(target: Int, dt: Double) {
+        if cutting {
+            progress = min(1, progress + max(0, dt) / Self.seconds)
+            if progress >= 1 {
+                showing = coming
+                progress = 0
+                cutting = false
+            }
+        } else if target != showing {
+            coming = target
+            cutting = true
+            progress = 0
+        }
+    }
+}

@@ -597,6 +597,12 @@ enum TripShader {
         return col * (1.0 + shake * 0.9);                             // the letters start to glow
     }
 
+    // Forms where the middle of the picture is far away (a tunnel, a dive, stars): the spectrum is
+    // laid across these the other way round.
+    static float deepness(int form) { return (form >= 10 || form == 7 || form == 8 || form == 3 || form == 6) ? 1.0 : 0.0; }
+    // How much of a second form each one takes over it: Space none, the full 3D forms a little.
+    static float layering(int form) { return form == 6 ? 0.0 : ((form >= 11 || form == 8) ? 0.25 : 0.55); }
+
     fragment float4 trip_fragment(Raster in [[stage_in]], constant Uniforms &u [[buffer(0)]], texture2d<float> page [[texture(0)]],
                                   texture2d<float> last [[texture(1)]]) {
         float t = u.a.x;
@@ -619,10 +625,11 @@ enum TripShader {
         // And round it: bass at the top, treble at the bottom, the same on both sides.
         float react = u.e.w * lit;
         float r0 = length(p0);
-        int form = cut > 0.5 ? coming : showing;
-        bool deep = form >= 10 || form == 7 || form == 8 || form == 3 || form == 6;
+        // Everything that differs from form to form is blended across a change, never switched: a
+        // switch half-way through shows as a jump.
+        float deep = mix(deepness(showing), deepness(coming), cut);
         float along = clamp(r0 / 1.15, 0.0, 1.0);
-        float ringLevel = spectrumAt(u, deep ? 1.0 - along : along);
+        float ringLevel = mix(spectrumAt(u, along), spectrumAt(u, 1.0 - along), deep);
         float sideLevel = spectrumAt(u, abs(atan2(p0.x, p0.y)) / 3.14159);
 
         // The beat and the bass move the picture's size, never its brightness. Each band also pushes
@@ -632,17 +639,36 @@ enum TripShader {
         p *= 1.0 - react * (0.05 * (ringLevel - 0.35) + 0.03 * (sideLevel - 0.35));
         p += u.b.z * (0.25 + energy + bass * 0.3) * lit * float2(sin(p.y * 3.7 + t * 0.9), cos(p.x * 3.1 - t * 0.7));
 
-        float3 col = scene(showing, p, t, u.f.w, u.g.x);
-        if (cut > 0.0) col = mix(col, scene(coming, p, t, u.f.w, u.g.x), cut);
+        // Changing form is a passage, not a dissolve. The new form opens at the centre and grows until
+        // it has swallowed the old one, which rushes outward past us as if we flew through it. Falling
+        // into the dark runs the other way: the dark closes in from the edges.
+        float3 col;
+        float passage = 0.0;
+        if (cut <= 0.0) {
+            col = scene(showing, p, t, u.f.w, u.g.x);
+        } else {
+            bool closing = coming == 0;
+            float opened = (closing ? 1.0 - cut : cut) * 2.5;             // radius of the opening; the corners are at about 2
+            float edge = 0.3 + 0.25 * energy;
+            float outside = smoothstep(opened - edge, opened, r0);       // 1 beyond the opening
+            // What we are leaving streams outward; what we are entering starts small and settles.
+            float2 leaving = p * (1.0 - 0.3 * cut);
+            float2 entering = p * (1.0 + 0.5 * (1.0 - cut));
+            float3 from = scene(showing, closing ? p : leaving, t, u.f.w, u.g.x);
+            float3 to = scene(coming, closing ? p : entering, t, u.f.w, u.g.x);
+            col = closing ? mix(to, from, 1.0 - outside) : mix(to, from, outside);
+            // A rim of light on the opening, rising and falling over the change.
+            passage = sin(3.14159 * cut);
+            col += acid(t * 0.05 + r0 * 0.3) * passage * 0.05 / (abs(r0 - opened) + 0.06) * (1.0 - dark * 0.5);
+        }
 
         // Forms mix as it builds: a second one, folded and turning the other way, laid over the first.
-        // The 3D forms fill the picture by themselves, so they take less of a second one.
-        bool full = form >= 11 || form == 8;
-        float blend = smoothstep(0.5, 0.95, energy) * (full ? 0.25 : 0.55) * lit;
-        if (form == 6) blend = 0.0;                                  // Space is only stars
+        // It belongs to one form or the other, so across a change it fades out and back in.
+        float amount = cut < 0.5 ? layering(showing) * (1.0 - 2.0 * cut) : layering(coming) * (2.0 * cut - 1.0);
+        float blend = smoothstep(0.5, 0.95, energy) * amount * lit;
         if (blend > 0.01) {
             float2 q = fold(spin(p, -t * 0.08), 6.0) * 1.25;
-            col += scene(partnerOf(cut > 0.5 ? coming : showing), q, t * 0.8 + 11.0, u.f.w, u.g.x) * blend;
+            col += scene(partnerOf(cut < 0.5 ? showing : coming), q, t * 0.8 + 11.0, u.f.w, u.g.x) * blend;
         }
         // Each part of the picture is as bright as its band is loud. The change follows the sound's own
         // smoothed level, so it swells and fades; it does not flash.
@@ -750,14 +776,13 @@ final class TripRenderer: NSObject, MTKViewDelegate {
 
     private var frame = Frame(showing: 0, coming: 0)
     private var director = TripDirector()
-    private var cutStarted: Date?
+    private var cut = TripCut(showing: 0)
     private var lastFrame: Date?
     private var song: String?
     private var beatsSeen = 0
     private var swell: Float = 0
     /// How long Space has been the form on screen.
     private var spaceSeconds: Float = 0
-    static let cutSeconds: TimeInterval = 2.0
     /// How long the window takes to melt into the trip.
     static let introSeconds: TimeInterval = 3.4
     /// The window as it was, or a single black pixel when there is nothing to melt.
@@ -966,18 +991,11 @@ final class TripRenderer: NSObject, MTKViewDelegate {
 
         director.update(at: since, loudness: listening ? Double(heard?.loudness ?? 0) : nil, silent: silent)
 
-        // Move to the director's form with a cross-fade.
-        if let started = cutStarted {
-            frame.cut = Float(min(1, now.timeIntervalSince(started) / Self.cutSeconds))
-            if frame.cut >= 1 {
-                frame.showing = frame.coming
-                frame.cut = 0
-                cutStarted = nil
-            }
-        } else if director.scene != frame.showing {
-            frame.coming = director.scene
-            cutStarted = now
-        }
+        // Move to the director's form. One change at a time; see `TripCut`.
+        cut.update(target: director.scene, dt: Double(dt))
+        frame.showing = cut.showing
+        frame.coming = cut.coming
+        frame.cut = Float(cut.progress)
 
         // How far through the song, for a slow build over its length.
         let level = Float(TripLink.level(position: radio.position(at: now), duration: playing.duration))
@@ -1002,7 +1020,7 @@ final class TripRenderer: NSObject, MTKViewDelegate {
             frame.swell += (swell - frame.swell) * min(1, dt * 9)      // and rises softly, not at once
         } else {
             // No sound to go by: each form has its own intensity, and a steady 140 beats a minute while music plays.
-            let target = TripShader.energy[cutStarted == nil ? frame.showing : frame.coming]
+            let target = TripShader.energy[cut.shown]
             frame.energy += (target - frame.energy) * ease
             frame.bass *= 1 - ease
             frame.treble *= 1 - ease
@@ -1014,13 +1032,16 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         }
         // Trails: each form keeps its own share of the last frame. The bass pushes the old picture
         // outward a little faster, so trails stream away from the centre on a kick.
-        let shown = cutStarted == nil ? frame.showing : frame.coming
+        let shown = cut.shown
         frame.trail += (TripShader.trail[min(TripShader.trail.count - 1, max(0, shown))] - frame.trail) * ease
-        frame.drift = 0.008 + 0.012 * frame.energy + 0.014 * frame.bass
+        // During a change the old picture is thrown outward harder, which is half of the "flying through".
+        let passing = Float(sin(Double.pi * cut.progress))
+        frame.drift = 0.008 + 0.012 * frame.energy + 0.014 * frame.bass + 0.03 * passing
         frame.twist = 0.0025 + 0.004 * frame.energy
         // Space starts at a drift and goes faster and faster for as long as it stays on screen;
         // loud music hurries it. Leaving it, the speed falls away again.
-        if shown == TripShader.space {
+        // Space keeps its speed while we are leaving it, so the stars do not brake as the next form opens.
+        if shown == TripShader.space || (cut.cutting && cut.showing == TripShader.space) {
             spaceSeconds += dt
             let build = min(1, spaceSeconds / 24)
             frame.speed += (min(1, build * build + 0.25 * frame.energy * build) - frame.speed) * min(1, dt * 2)
@@ -1034,44 +1055,136 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         frame.time += dt * (0.8 + 0.4 * frame.level) * (0.55 + 0.65 * frame.energy)
 
         if let control {
-            let shown = cutStarted == nil ? frame.showing : frame.coming
-            if control.scene != shown { control.scene = shown }
+            if control.scene != cut.shown { control.scene = cut.shown }
             if control.listening != listening { control.listening = listening }
         }
     }
 
-    /// A moment as an image, for checking the look without a window. A few frames are drawn in a row
-    /// first, a sixtieth of a second apart, so the trails that feedback leaves are in the picture.
-    func still(_ frame: Frame, size: CGSize, frames: Int = 36) -> NSImage? {
+    /// Draws one frame on top of whatever was drawn before, and returns its pixels (BGRA).
+    private func pixels(_ frame: Frame, into texture: MTLTexture, size: CGSize) -> [UInt8]? {
+        guard let buffer = queue.makeCommandBuffer() else { return nil }
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = texture
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].storeAction = .store
+        encode(into: pass, buffer: buffer, frame: frame, fade: 1, size: size)
+        buffer.commit()
+        buffer.waitUntilCompleted()
+        var bytes = [UInt8](repeating: 0, count: texture.width * texture.height * 4)
+        texture.getBytes(&bytes, bytesPerRow: texture.width * 4, from: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0)
+        return bytes
+    }
+
+    private func readable(_ size: CGSize) -> MTLTexture? {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: Int(size.width), height: Int(size.height), mipmapped: false)
         descriptor.usage = [.renderTarget]
         descriptor.storageMode = .shared
-        guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
-        pictures = []       // start from black, not from whatever was drawn before
-        for step in 0..<max(1, frames) {
-            guard let buffer = queue.makeCommandBuffer() else { return nil }
-            var moment = frame
-            let back = Float(max(1, frames) - 1 - step) / 60
-            moment.time = frame.time - back * (0.55 + 0.65 * frame.energy)
-            moment.travel = frame.travel - back * (0.035 + 1.25 * frame.speed * frame.speed)
-            moment.introTime = frame.introTime - back
-            let pass = MTLRenderPassDescriptor()
-            pass.colorAttachments[0].texture = texture
-            pass.colorAttachments[0].loadAction = .clear
-            pass.colorAttachments[0].storeAction = .store
-            encode(into: pass, buffer: buffer, frame: moment, fade: 1, size: size)
-            buffer.commit()
-            buffer.waitUntilCompleted()
-        }
-        let width = texture.width, height = texture.height
-        var bytes = [UInt8](repeating: 0, count: width * height * 4)
-        texture.getBytes(&bytes, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
+        return device.makeTexture(descriptor: descriptor)
+    }
+
+    private static func image(_ bytes: [UInt8], width: Int, height: Int) -> NSImage? {
         let info = CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue)
         guard let provider = CGDataProvider(data: Data(bytes) as CFData),
               let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
                                   space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info, provider: provider, decode: nil,
                                   shouldInterpolate: false, intent: .defaultIntent) else { return nil }
-        return NSImage(cgImage: image, size: size)
+        return NSImage(cgImage: image, size: CGSize(width: width, height: height))
+    }
+
+    /// A moment as an image, for checking the look without a window. A few frames are drawn in a row
+    /// first, a sixtieth of a second apart, so the trails that feedback leaves are in the picture.
+    func still(_ frame: Frame, size: CGSize, frames: Int = 36) -> NSImage? {
+        guard let texture = readable(size) else { return nil }
+        pictures = []       // start from black, not from whatever was drawn before
+        var last: [UInt8]?
+        for step in 0..<max(1, frames) {
+            var moment = frame
+            let back = Float(max(1, frames) - 1 - step) / 60
+            moment.time = frame.time - back * (0.55 + 0.65 * frame.energy)
+            moment.introTime = frame.introTime - back
+            moment.travel = frame.travel - back * (0.035 + 1.25 * frame.speed * frame.speed)
+            last = pixels(moment, into: texture, size: size)
+        }
+        return last.flatMap { Self.image($0, width: texture.width, height: texture.height) }
+    }
+
+    /// What a change from one form to another looks like, measured: how much the picture differs from
+    /// one frame to the next, before, during and after the change.
+    struct ChangeReport {
+        var from: Int
+        var to: Int
+        /// The largest frame-to-frame difference while each form runs alone, 0...255 per channel on average.
+        var steady: Double
+        /// The largest frame-to-frame difference during the change.
+        var worst: Double
+        /// How far through the change that was, 0...1.
+        var worstAt: Double
+        /// Pictures at five moments of the change, if asked for.
+        var moments: [NSImage] = []
+    }
+
+    /// Plays a change from one form to another, thirty frames a second, and measures it.
+    func measureChange(from: Int, to: Int, size: CGSize = CGSize(width: 240, height: 150), pictures wanted: Bool = false) -> ChangeReport? {
+        guard let texture = readable(size) else { return nil }
+        pictures = []
+        let dt: Float = 1.0 / 30
+        var frame = Frame(time: 31, showing: from, coming: from, energy: TripShader.energy[from], trail: TripShader.trail[from])
+        frame.speed = 0.7      // Space, when it is one of the two, is well under way
+        var report = ChangeReport(from: from, to: to, steady: 0, worst: 0, worstAt: 0)
+        var before: [UInt8]?
+        func difference(_ a: [UInt8], _ b: [UInt8]) -> Double {
+            var total = 0
+            for index in stride(from: 0, to: a.count, by: 4) {
+                total += abs(Int(a[index]) - Int(b[index])) + abs(Int(a[index + 1]) - Int(b[index + 1])) + abs(Int(a[index + 2]) - Int(b[index + 2]))
+            }
+            return Double(total) / Double(a.count / 4 * 3)
+        }
+        func advance(_ progress: Double, cutting: Bool) -> [UInt8]? {
+            let ease = min(1, dt * 1.2)
+            let shown = cutting ? to : frame.showing
+            frame.cut = cutting ? Float(progress) : 0
+            frame.coming = cutting ? to : frame.showing
+            frame.energy += (TripShader.energy[shown] - frame.energy) * ease
+            frame.trail += (TripShader.trail[shown] - frame.trail) * ease
+            frame.drift = 0.008 + 0.012 * frame.energy + (cutting ? 0.03 * Float(sin(Double.pi * progress)) : 0)
+            frame.twist = 0.0025 + 0.004 * frame.energy
+            frame.time += dt * 0.9 * (0.55 + 0.65 * frame.energy)
+            frame.travel += dt * (0.035 + 1.25 * frame.speed * frame.speed)
+            frame.travel -= floorf(frame.travel)
+            return pixels(frame, into: texture, size: size)
+        }
+        // The first form alone, long enough for its trails to build; the last second sets the baseline.
+        for step in 0..<75 {
+            guard let now = advance(0, cutting: false) else { return nil }
+            if step >= 45, let before { report.steady = max(report.steady, difference(before, now)) }
+            before = now
+        }
+        // The change.
+        let steps = Int(TripCut.seconds / Double(dt))
+        for step in 1...steps {
+            let progress = Double(step) / Double(steps)
+            guard let now = advance(progress, cutting: true) else { return nil }
+            if let before {
+                let d = difference(before, now)
+                if d > report.worst { (report.worst, report.worstAt) = (d, progress) }
+            }
+            before = now
+            if wanted, [0.15, 0.35, 0.55, 0.75, 0.95].contains(where: { abs($0 - progress) < 0.5 / Double(steps) }),
+               let image = Self.image(now, width: texture.width, height: texture.height) {
+                report.moments.append(image)
+            }
+        }
+        // The second form alone, including the frame where the change hands over to it.
+        frame.showing = to
+        for step in 0..<45 {
+            guard let now = advance(0, cutting: false) else { return nil }
+            if let before {
+                let d = difference(before, now)
+                if step == 0 { if d > report.worst { (report.worst, report.worstAt) = (d, 1) } } else if step >= 15 { report.steady = max(report.steady, d) }
+            }
+            before = now
+        }
+        return report
     }
 }
 

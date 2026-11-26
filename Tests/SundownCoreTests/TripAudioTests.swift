@@ -143,4 +143,44 @@ final class TripAudioTests: XCTestCase {
         other.songChanged(to: 0, at: 3)
         XCTAssertEqual(other.scene, 1, "a song is never given the dark")
     }
+
+    // MARK: Changing form
+
+    func testEveryChangeRunsFromStartToFinishWithoutAJump() {
+        for from in 0..<TripDirector.sceneCount {
+            for to in 0..<TripDirector.sceneCount where to != from {
+                var cut = TripCut(showing: from)
+                var last = 0.0
+                var steps = 0
+                cut.update(target: to, dt: 1.0 / 60)
+                XCTAssertTrue(cut.cutting)
+                XCTAssertEqual(cut.progress, 0, "a change starts from nothing")
+                while cut.cutting && steps < 1000 {
+                    XCTAssertEqual(cut.showing, from)
+                    XCTAssertEqual(cut.coming, to, "only these two forms are ever on screen")
+                    XCTAssertGreaterThanOrEqual(cut.progress, last, "it never goes backwards")
+                    XCTAssertLessThan(cut.progress - last, 0.02, "and never leaps")
+                    last = cut.progress
+                    cut.update(target: to, dt: 1.0 / 60)
+                    steps += 1
+                }
+                XCTAssertEqual(cut.showing, to)
+                XCTAssertEqual(Double(steps) / 60, TripCut.seconds, accuracy: 0.05)
+            }
+        }
+    }
+
+    func testANewTargetWaitsForTheChangeUnderWay() {
+        var cut = TripCut(showing: 6)
+        cut.update(target: 10, dt: 0.1)
+        for _ in 0..<10 { cut.update(target: 0, dt: 0.1) }       // silence falls a second into the change
+        XCTAssertEqual(cut.coming, 10, "the change in progress is not abandoned half-way")
+        for _ in 0..<40 { cut.update(target: 0, dt: 0.1) }
+        XCTAssertEqual(cut.shown, 0, "then the next one runs")
+        for _ in 0..<40 { cut.update(target: 0, dt: 0.1) }
+        XCTAssertEqual(cut.showing, 0)
+        XCTAssertFalse(cut.cutting)
+        cut.update(target: 0, dt: 0.1)
+        XCTAssertFalse(cut.cutting, "no change to the form already showing")
+    }
 }
