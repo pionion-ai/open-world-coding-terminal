@@ -122,14 +122,14 @@ extension Weapon.Class {
     /// centred (0 top, 1 bottom), and how much the picture may be enlarged before they are cut.
     var artCrop: (focus: CGFloat, zoom: CGFloat) {
         switch self {
-        case .getaway: return (0.68, 1.6)
+        case .getaway: return (0.63, 1.32)
         case .crew: return (0.58, 1.22)
         case .recon: return (0.44, 1.6)
         case .heavy: return (0.6, 1.18)
         case .hustle: return (0.6, 1.1)
         case .keys: return (0.57, 1.12)
         case .yours: return (0.66, 1.35)
-        case .tricks: return (0.66, 1.08)
+        case .tricks: return (0.5, 1.0)
         }
     }
 }
