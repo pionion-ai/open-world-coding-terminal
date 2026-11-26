@@ -397,6 +397,8 @@ struct StashView: View {
     @ObservedObject var model: StashModel
     @ObservedObject var store: ArsenalStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hoverClass: Weapon.Class?
+    @State private var hoverCard: String?
 
     init(model: StashModel) {
         self.model = model
@@ -512,22 +514,28 @@ struct StashView: View {
         VStack(spacing: 4) {
             ForEach(model.classes, id: \.self) { weaponClass in
                 let current = weaponClass == model.weaponClass && !model.searching
+                let hovered = hoverClass == weaponClass && !current
                 Button { model.choose(weaponClass) } label: {
                     HStack(spacing: 8) {
-                        Text(current ? "▸" : " ").font(Theme.display(12)).foregroundStyle(current ? Theme.background : Theme.pink)
+                        Text(current || hovered ? "▸" : " ").font(Theme.display(12)).foregroundStyle(current ? Theme.background : Theme.pink)
                         Text(weaponClass.title).font(Theme.display(13)).tracking(1.2)
-                            .foregroundStyle(current ? Theme.background : Theme.text)
+                            .foregroundStyle(current ? Theme.background : hovered ? Theme.yellow : Theme.text)
                         Spacer(minLength: 0)
                         Text(classProgress(weaponClass)).font(Theme.mono(10, weight: .heavy))
                             .foregroundStyle(current ? Theme.background.opacity(0.8) : weaponClass.color)
                     }
                     .padding(.horizontal, 10).frame(height: 30)
                     .background(Slant().fill(current ? AnyShapeStyle(LinearGradient(colors: [Theme.pink, Theme.orange], startPoint: .leading, endPoint: .trailing))
-                                                     : AnyShapeStyle(Self.plate.opacity(0.9))))
-                    .overlay(Slant().stroke(current && model.pane == .classes ? Theme.text : Color.clear, lineWidth: 1.5))
+                                             : hovered ? AnyShapeStyle(LinearGradient(colors: [Theme.pink.opacity(0.45), Theme.orange.opacity(0.25)], startPoint: .leading, endPoint: .trailing))
+                                             : AnyShapeStyle(Self.plate.opacity(0.9))))
+                    .overlay(Slant().stroke(current && model.pane == .classes ? Theme.text : hovered ? Theme.pink : Color.clear, lineWidth: 1.5))
+                    .glow(hovered ? Theme.pink : .clear, radius: 4)
+                    .offset(x: hovered ? 4 : 0)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).focusEffectDisabled()
+                .onHover { hoverClass = $0 ? weaponClass : (hoverClass == weaponClass ? nil : hoverClass) }
+                .animation(.easeOut(duration: 0.12), value: hovered)
                 .accessibilityLabel("\(weaponClass.title), \(weaponClass.blurb)")
                 .accessibilityValue(classProgress(weaponClass) + (current ? ", selected" : ""))
             }
@@ -542,11 +550,12 @@ struct StashView: View {
                     Text(weaponClass.title).font(Theme.display(10.5)).tracking(0.8).lineLimit(1).minimumScaleFactor(0.6)
                         .foregroundStyle(current ? Theme.background : Theme.text)
                         .padding(.horizontal, 7).frame(maxWidth: .infinity).frame(height: 24)
-                        .background(Capsule().fill(current ? weaponClass.color : Self.plate.opacity(0.9)))
+                        .background(Capsule().fill(current ? weaponClass.color : hoverClass == weaponClass ? weaponClass.color.opacity(0.35) : Self.plate.opacity(0.9)))
                         .overlay(Capsule().strokeBorder(weaponClass.color.opacity(0.7), lineWidth: 1))
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain).focusEffectDisabled()
+                .onHover { hoverClass = $0 ? weaponClass : (hoverClass == weaponClass ? nil : hoverClass) }
                 .accessibilityLabel(weaponClass.title).accessibilityValue(classProgress(weaponClass))
             }
         }
@@ -685,9 +694,10 @@ struct StashView: View {
             .frame(maxWidth: .infinity, minHeight: narrow ? 46 : 96, alignment: .topLeading)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Self.plate.opacity(down ? 0.75 : 0.95)))
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(selected ? Theme.pink : color.opacity(down ? 0.25 : 0.45), lineWidth: selected ? 2 : 1))
-            .glow(selected ? Theme.pink : .clear, radius: 5)
-            .opacity(dimmed && !selected ? 0.62 : 1)
+                .strokeBorder(selected ? Theme.pink : hoverCard == weapon.id ? Theme.pink.opacity(0.8) : color.opacity(down ? 0.25 : 0.45),
+                              lineWidth: selected ? 2 : hoverCard == weapon.id ? 1.5 : 1))
+            .glow(selected ? Theme.pink : hoverCard == weapon.id ? Theme.pink.opacity(0.6) : .clear, radius: selected ? 5 : 3)
+            .opacity(dimmed && !selected && hoverCard != weapon.id ? 0.62 : 1)
             .scaleEffect(selected && !reduceMotion ? 1.025 : 1)
             .offset(y: selected && !reduceMotion ? -2 : 0)
             .rotation3DEffect(.degrees(down || reduceMotion ? 0 : 360), axis: (x: 0, y: 1, z: 0))
@@ -695,6 +705,7 @@ struct StashView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).focusEffectDisabled()
+        .onHover { hoverCard = $0 ? weapon.id : (hoverCard == weapon.id ? nil : hoverCard) }
         .contextMenu {
             if !down {
                 if model.readOnly == nil && weapon.fire != .note { Button(weapon.confirm ? "Review and Fire…" : "Fire") { model.select(weapon); model.activate() } }

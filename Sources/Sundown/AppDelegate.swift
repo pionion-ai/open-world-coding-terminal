@@ -34,8 +34,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
                 IntroGate.shared.dismiss()
                 return nil
             }
-            if let self, event.window === self.chooser, let menu = self.chooserState.menu {
-                return menu.handle(event) ? nil : event
+            if let self, event.window === self.chooser {
+                if let menu = self.chooserState.menu { return menu.handle(event) ? nil : event }
+                let used = self.chooserState.handle(event, pick: { [weak self] folder, quick in self?.pick(folder, quick: quick) },
+                                                    browse: { [weak self] in self?.browse() })
+                return used ? nil : event
             }
             if let session = event.window?.windowController as? SessionWindowController {
                 if session.handleMenuKey(event) { return nil }
@@ -120,6 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         window.backgroundColor = NSColor(hex: Theme.backgroundHex)
         IntroGate.shared.claim(for: window)
         chooserState.recents = RecentFolders.all
+        chooserState.selected = 0
         window.contentView = NSHostingView(rootView: ChooserView(
             state: chooserState,
             pick: { [weak self] folder, quick in self?.pick(folder, quick: quick) },

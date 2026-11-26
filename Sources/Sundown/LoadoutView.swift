@@ -93,7 +93,7 @@ struct LoadoutView: View {
                 rule(Theme.pink).padding(.top, 8).padding(.bottom, 10)
                 ForEach(parameters, id: \.self) { row in LoadoutRow(model: model, row: row) }
                 rule(Theme.teal.opacity(0.6)).padding(.vertical, 10)
-                ForEach(actions, id: \.self) { row in LoadoutRow(model: model, row: row) }
+                actionBar(actions).padding(.leading, 22).padding(.top, 2)
                 Text("$ " + menu.commandPreview).font(Theme.mono(10.5, weight: .medium)).foregroundStyle(Theme.teal.opacity(0.9))
                     .lineLimit(1).truncationMode(.middle).padding(.top, 14).padding(.leading, 22)
                     .help("The command that will run (plus the app's own --settings file)")
@@ -108,8 +108,85 @@ struct LoadoutView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    /// The way forward is one big button; the ways out are smaller ones beside it.
+    private func actionBar(_ actions: [LoadoutMenu.Row]) -> some View {
+        let menu = model.menu
+        let hinted = actions.contains(menu.selectedRow) ? menu.selectedRow : actions.first
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 14) {
+                if let primary = actions.first {
+                    ActionButton(model: model, row: primary, primary: true,
+                                 keycap: menu.mode == .pause ? "ESC" : "⏎")
+                }
+                if let hinted {
+                    Text(menu.hint(hinted)).font(Theme.mono(11.5, weight: .medium)).foregroundStyle(Theme.text.opacity(0.8))
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 10) {
+                ForEach(actions.dropFirst(), id: \.self) { row in
+                    ActionButton(model: model, row: row, primary: false, keycap: row == .action(.back) ? "ESC" : nil)
+                }
+            }
+        }
+    }
+
     private func rule(_ color: Color) -> some View {
         Rectangle().fill(color).frame(height: 1.5).glow(color, radius: 3)
+    }
+}
+
+/// START, BACK and the other actions, drawn as buttons so the main path stands out.
+private struct ActionButton: View {
+    @ObservedObject var model: LoadoutMenuModel
+    let row: LoadoutMenu.Row
+    var primary: Bool
+    var keycap: String?
+    @State private var pulse = false
+
+    var body: some View {
+        let selected = model.menu.selectedRow == row
+        let label = model.menu.label(row)
+        HStack(spacing: primary ? 12 : 8) {
+            Text(primary ? "▶" : (row == .action(.back) ? "◂" : "")).font(.system(size: primary ? 15 : 11, weight: .heavy))
+            Text(label).font(Theme.display(primary ? 22 : 13)).tracking(primary ? 3 : 1.2).lineLimit(1)
+            if let keycap {
+                Text(keycap).font(Theme.mono(primary ? 11 : 9, weight: .heavy))
+                    .padding(.horizontal, primary ? 7 : 5).padding(.vertical, 2)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(primary ? 0.28 : 0.35)))
+            }
+        }
+        .foregroundStyle(primary || selected ? Theme.background : Theme.teal)
+        .padding(.horizontal, primary ? 26 : 14).frame(height: primary ? 50 : 34)
+        .background {
+            if primary {
+                Slant().fill(LinearGradient(colors: [Theme.pink, Theme.orange, Theme.yellow], startPoint: .leading, endPoint: .trailing))
+            } else {
+                Capsule().fill(selected ? Theme.teal : Color.clear)
+            }
+        }
+        .overlay {
+            if primary {
+                Slant().stroke(Theme.text.opacity(selected ? 1 : 0.55), lineWidth: selected ? 2.5 : 1.2)
+            } else {
+                Capsule().strokeBorder(Theme.teal.opacity(0.85), lineWidth: 1.3)
+            }
+        }
+        .glow(primary ? Theme.pink : (selected ? Theme.teal : .clear), radius: primary ? (pulse ? 12 : 5) : 4)
+        .scaleEffect(selected && primary ? 1.04 : 1)
+        .contentShape(Rectangle())
+        .onHover { inside in if inside { model.menu.select(row) } }
+        .onTapGesture {
+            model.menu.select(row)
+            if case .action(let action) = row { model.choose(action) }
+        }
+        .onAppear { if primary { withAnimation(.easeInOut(duration: 0.9).repeatForever()) { pulse = true } } }
+        .animation(.easeOut(duration: 0.12), value: selected)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label.capitalized)
+        .accessibilityHint(model.menu.hint(row))
+        .accessibilityAddTraits(.isButton)
     }
 }
 
