@@ -4,19 +4,46 @@
 game-style HUD, set on the Tel Aviv Tayelet at sunset.
 
 All artwork, characters and lettering are original. This project is not
-affiliated with or endorsed by Anthropic; "Claude" and "Claude Code" are
-Anthropic's trademarks. In the source code the project goes by its codename,
+affiliated with or endorsed by Anthropic, Spotify or Apple; "Claude" and
+"Claude Code" are Anthropic's trademarks, and Spotify and Apple Music are
+their owners'. In the source code the project goes by its codename,
 Sundown.
 
-## Build and run
+![A Token Heist session](docs/screenshots/session.jpg)
+
+| | |
+|---|---|
+| ![The Stash](docs/screenshots/stash.jpg) | ![The radio](docs/screenshots/radio.jpg) |
+| ![Start screen](docs/screenshots/start.jpg) | ![A weapon acquired](docs/screenshots/celebration.jpg) |
+
+## Install
+
+1. Download `TokenHeist-<version>.dmg` from the releases page, open it and drag
+   Token Heist to Applications.
+2. Open it, click a folder (or choose one), set the Loadout and press Start.
+
+**You need:** macOS 14 or later, on Apple silicon or Intel, and
+[Claude Code](https://claude.com/claude-code) installed and signed in. Without
+Claude Code the app still opens, as a plain terminal.
+
+**macOS will ask you three things, each the first time it matters:**
+- *Files in Desktop, Documents or Downloads:* when a session runs in one of them.
+- *Microphone:* when you first use Claude Code's voice mode (hold Space).
+- *Control Spotify or Music:* when you first open the radio.
+
+Decline any of them and the rest of the app keeps working. What the app does
+and does not do with your data is in [PRIVACY.md](PRIVACY.md).
+
+There is no automatic update: new versions appear on the releases page.
+
+## Build it yourself
 
 ```sh
 ./scripts/bundle.sh          # builds build/Token Heist.app
 open "build/Token Heist.app"
 ```
 
-Needs Xcode's Swift toolchain. Drag `build/Token Heist.app` to Applications if you
-want it in Launchpad. Drop a folder on the dock icon, or
+Needs Xcode's Swift toolchain. Drop a folder on the dock icon, or
 `open -a "Token Heist" ~/some/folder`, to skip the folder chooser.
 
 `scripts/release.sh` makes the Developer ID-signed build and disk image and
@@ -152,6 +179,42 @@ link, API key or network access; the music app must be installed.
 The bottom strip has COMMANDS and LOADOUT buttons that open the wheel and the
 Loadout menu; clicking the flamingo opens the wheel too.
 
+**Song scoreboard.** While a song plays, the radio credits it with what gets
+done: lines written, money spent, tokens, tool calls and time played. Beside
+the dial, "On this track" shows the current song's totals and "The charts"
+ranks the songs most code was written to. It counts only while the radio is
+running and a song is playing, and is stored in
+`~/Library/Application Support/Sundown/soundtrack.json`.
+
+**Scratch.** Drag the record round: the music pauses, the app plays its own
+scratch noise, and on release the track jumps (six seconds per turn,
+clockwise forward). The app never touches the player's audio.
+
+## The Stash, tip-offs and levels
+
+**⌘J** opens the Stash: every Claude Code command and shortcut worth knowing,
+as cards in classes (Getaway, Crew, Recon, Heavy, Hustle, Keys), plus your own
+commands. Type to search by what you want ("undo" finds rewind). Return or
+the FIRE button types the command into Claude.
+
+- Nothing is locked. Six rare cards start face down; Return turns them over.
+- Commands with a lasting effect (`/clear`, `/compact`, cloud jobs) ask first.
+- The app never types into a prompt that already has text: the pick waits,
+  with a SEND NOW button if you want it anyway.
+- **⌘D** pins up to eight weapons; **⌘1–⌘8** fire them, and they lead the
+  wheel's Yours ring.
+- **Tip-offs:** a slip appears in the bottom strip when a command would help
+  right now (context nearly full, a long-running command, a pile of edits).
+  **⌘⏎** uses it; ✕ dismisses it; right-click silences that tip for good.
+- **Levels:** first uses, stars (1, 5 and 20 uses), levels and eleven
+  achievements each play a short banner over the terminal.
+- The Stash menu turns tip-offs off, goes quiet for an hour, switches to
+  Plain style (no game layer) or resets progress, which is kept in
+  `~/Library/Application Support/Sundown/stash.json`.
+
+To know which commands you use, the app watches the keys sent to Claude's
+prompt. That is held in memory only and never written anywhere.
+
 ## Tabs and plain shells
 
 - **⌘T** opens another Claude session in the same folder as a tab of the
@@ -175,7 +238,11 @@ Loadout menu; clicking the flamingo opens the wheel too.
 | ⌘I | Intel sidebar |
 | ⌘R | Radio dial |
 | ⌘⇧R | Show or hide the now-playing line |
+| ⌘J | The Stash |
+| ⌘1–⌘8 | Fire a pinned weapon |
+| ⌘⏎ | Use the tip-off showing |
 | ⌘P | Loadout / pause menu |
+| ⌘⇧B | Compact or normal bottom strip |
 | ⌘⇧U | Show or hide the HUD |
 | ⌘+ / ⌘− | Bigger or smaller text |
 | ⌘T | New tab (same folder and loadout) |
@@ -194,7 +261,8 @@ Loadout menu; clicking the flamingo opens the wheel too.
 - Claude draws most of its interface in fixed colours. To make it follow the
   Token Heist palette, run `/theme` in Claude and pick "dark (ANSI colors)".
 - Claude Code is looked for in `~/.local/bin`, `/opt/homebrew/bin`,
-  `/usr/local/bin` and `~/.claude/local`. If none works you get a plain shell.
+  `/usr/local/bin` and `~/.claude/local`, then wherever your login shell
+  finds `claude`. If none works you get a plain shell.
 
 ## Artwork
 

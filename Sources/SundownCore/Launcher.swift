@@ -15,8 +15,39 @@ public enum Launcher {
     }
 
     /// Returns the first candidate that exists and answers `--version` successfully.
-    public static func findClaude(candidates: [String] = defaultCandidates, timeout: TimeInterval = 5) -> String? {
-        candidates.first { runs($0, timeout: timeout) }
+    public static func findClaude(candidates: [String] = defaultCandidates, timeout: TimeInterval = 5,
+                                  onPath: () -> String? = { pathLookup() }) -> String? {
+        if let known = candidates.first(where: { runs($0, timeout: timeout) }) { return known }
+        // Not in the usual places (an npm or nvm install, say): ask the login shell where it is.
+        guard let found = onPath(), runs(found, timeout: timeout) else { return nil }
+        return found
+    }
+
+    /// Where the user's login shell finds `claude`, or nil. The shell is asked, not searched for,
+    /// so whatever their profile adds to PATH counts.
+    public static func pathLookup(shell: String = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh",
+                                  timeout: TimeInterval = 6) -> String? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: shell.isEmpty ? "/bin/zsh" : shell)
+        process.arguments = ["-l", "-c", "command -v claude"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        process.standardInput = FileHandle.nullDevice
+        let done = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in done.signal() }
+        do { try process.run() } catch { return nil }
+        if done.wait(timeout: .now() + timeout) == .timedOut {
+            process.terminate()
+            return nil
+        }
+        return absolutePath(inShellOutput: String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
+    }
+
+    /// The last line of the shell's answer that is an absolute path; profile chatter and aliases are ignored.
+    static func absolutePath(inShellOutput output: String) -> String? {
+        output.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+            .last { $0.hasPrefix("/") && !$0.contains(" ") }
     }
 
     private static func runs(_ path: String, timeout: TimeInterval) -> Bool {

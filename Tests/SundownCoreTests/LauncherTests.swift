@@ -54,4 +54,17 @@ final class LauncherTests: XCTestCase {
         XCTAssertEqual(found, good)
         XCTAssertNil(Launcher.findClaude(candidates: [notExecutable, failing], timeout: 0.5))
     }
+
+    func testShellAnswerIsReadForAnAbsolutePath() {
+        XCTAssertEqual(Launcher.absolutePath(inShellOutput: "/Users/someone/.npm-global/bin/claude\n"), "/Users/someone/.npm-global/bin/claude")
+        XCTAssertEqual(Launcher.absolutePath(inShellOutput: "Welcome back!\n/opt/tools/claude\n"), "/opt/tools/claude", "profile chatter is skipped")
+        XCTAssertNil(Launcher.absolutePath(inShellOutput: "claude: aliased to npx claude\n"), "an alias is not a file to run")
+        XCTAssertNil(Launcher.absolutePath(inShellOutput: ""))
+    }
+
+    func testClaudeOffTheUsualPathsIsFoundThroughTheShell() {
+        XCTAssertNil(Launcher.findClaude(candidates: ["/nonexistent/claude"], onPath: { nil }))
+        XCTAssertNil(Launcher.findClaude(candidates: [], onPath: { "/nonexistent/claude" }), "what the shell names must still run")
+        XCTAssertEqual(Launcher.findClaude(candidates: [], onPath: { "/usr/bin/true" }), "/usr/bin/true")
+    }
 }

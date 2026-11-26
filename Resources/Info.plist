@@ -8,7 +8,7 @@
     <key>CFBundleExecutable</key><string>Sundown</string>
     <key>CFBundleIconFile</key><string>Sundown</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.0</string>
+    <key>CFBundleShortVersionString</key><string>1.0.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
@@ -16,7 +16,7 @@
     <key>NSDesktopFolderUsageDescription</key><string>Commands you and Claude Code run in this terminal may read and change files in your Desktop folder.</string>
     <key>NSDocumentsFolderUsageDescription</key><string>Commands you and Claude Code run in this terminal may read and change files in your Documents folder.</string>
     <key>NSDownloadsFolderUsageDescription</key><string>Commands you and Claude Code run in this terminal may read and change files in your Downloads folder.</string>
-    <key>NSHumanReadableCopyright</key><string>Token Heist: TLV Edition. Not affiliated with Anthropic.</string>
+    <key>NSHumanReadableCopyright</key><string>© 2026 Pionion. Not affiliated with Anthropic, Spotify or Apple.</string>
     <key>NSMicrophoneUsageDescription</key><string>Claude Code's voice mode records your speech when you hold Space to dictate.</string>
     <key>NSAppleEventsUsageDescription</key><string>The radio controls playback in Spotify or Apple Music.</string>
     <key>NSPrincipalClass</key><string>NSApplication</string>
