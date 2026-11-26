@@ -79,10 +79,10 @@ struct ChooserView: View {
     private var folders: some View {
         VStack(spacing: 14) {
             TitleLockup(size: 46).padding(.top, 26)
-            Text(recents.isEmpty ? "CHOOSE A FOLDER TO START" : "CLICK A FOLDER TO START")
-                .font(Theme.mono(12, weight: .heavy)).tracking(4).foregroundStyle(Theme.yellow).glow(Theme.orange, radius: 3)
+            Text(recents.isEmpty ? "Choose a folder to start" : "Click a folder to start")
+                .font(Theme.script(27)).foregroundStyle(Theme.yellow).shadow(color: Theme.ink, radius: 0, x: 2, y: 2)
 
-            VStack(spacing: 7) {
+            VStack(spacing: 10) {
                 ForEach(Array(recents.prefix(5).enumerated()), id: \.element.path) { index, folder in
                     FolderRow(folder: folder, selected: index == state.selected, latest: index == 0,
                               action: { pick(folder, NSEvent.modifierFlags.contains(.option)) },
@@ -97,17 +97,18 @@ struct ChooserView: View {
                 ChooseButton(primary: true, action: browse)
             } else {
                 HStack(spacing: 12) {
-                    Text("OR").font(Theme.mono(10, weight: .heavy)).tracking(2).foregroundStyle(Theme.text.opacity(0.6))
+                    Text("or").font(Theme.script(20)).foregroundStyle(Theme.text.opacity(0.85))
                     ChooseButton(primary: false, action: browse)
                 }
-                Text("⏎ START IN THE HIGHLIGHTED FOLDER   ·   ↑↓ PICK   ·   ⌥-CLICK SKIPS THE LOADOUT")
-                    .font(Theme.mono(9.5, weight: .bold)).tracking(1.2).foregroundStyle(Theme.text.opacity(0.6))
+                Text("⏎ starts in the highlighted folder     ↑↓ pick another     ⌥-click skips the loadout")
+                    .font(Theme.prose(11, bold: true)).foregroundStyle(Theme.text.opacity(0.75))
+                    .shadow(color: Theme.ink, radius: 0, x: 1, y: 1)
             }
             Spacer(minLength: 0)
             if !Prefs.stashPlain, let weapon = Arsenal.weaponOfTheDay(in: Arsenal.catalogue, progress: arsenal.progress, day: day) {
                 WeaponOfTheDay(weapon: weapon, asked: arsenal.progress.tipNext == weapon.id,
                                remind: { arsenal.update { $0.tipNext = weapon.id } })
-                    .frame(width: 560).padding(.bottom, arsenal.progress.insightsDue(now: Date()) ? 0 : 14)
+                    .frame(width: 640).padding(.bottom, arsenal.progress.insightsDue(now: Date()) ? 0 : 14)
             }
             if arsenal.progress.insightsDue(now: Date()) {
                 Text("◆ INSIDE INFO   Try /insights in your next session: a report on how you work with Claude.")
@@ -121,27 +122,11 @@ struct ChooserView: View {
 private struct ChooseButton: View {
     var primary: Bool
     var action: () -> Void
-    @State private var hovering = false
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: "folder.badge.plus").font(.system(size: primary ? 15 : 12, weight: .heavy))
-                Text(primary ? "CHOOSE FOLDER…" : "OPEN ANOTHER FOLDER…").font(Theme.display(primary ? 16 : 12)).tracking(1.5)
-                Text("⌘O").font(Theme.mono(9, weight: .heavy)).padding(.horizontal, 5).padding(.vertical, 2)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.3)))
-            }
-            .foregroundStyle(primary || hovering ? Theme.background : Theme.teal)
-            .padding(.horizontal, primary ? 22 : 14).frame(height: primary ? 46 : 32)
-            .background(Capsule().fill(primary ? AnyShapeStyle(LinearGradient(colors: [Theme.pink, Theme.orange], startPoint: .leading, endPoint: .trailing))
-                                               : AnyShapeStyle(hovering ? Theme.teal : Theme.background.opacity(0.75))))
-            .overlay(Capsule().strokeBorder(primary ? Theme.text.opacity(0.6) : Theme.teal, lineWidth: 1.3))
-            .glow(primary ? Theme.pink : (hovering ? Theme.teal : .clear), radius: 5)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain).focusEffectDisabled()
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.12), value: hovering)
+        PlateButton(title: primary ? "Choose folder…" : "Open another folder…", keys: "⌘O",
+                    fill: primary ? Theme.pink : Theme.teal, shadow: Theme.ink, big: primary, action: action)
+            .frame(maxWidth: primary ? 300 : nil)
     }
 }
 
@@ -158,49 +143,46 @@ private struct FolderRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 11) {
-                Image(systemName: "folder.fill").font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(selected ? Theme.background : Theme.pink)
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 7) {
-                        Text(folder.lastPathComponent).font(Theme.mono(14.5, weight: .heavy))
-                            .foregroundStyle(selected ? Theme.background : Theme.text).lineLimit(1)
+            HStack(spacing: 12) {
+                Image(systemName: "folder.fill").font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(selected ? Theme.pink : Theme.yellow)
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(folder.lastPathComponent).font(Theme.poster(21))
+                            .foregroundStyle(selected ? Theme.ink : Theme.text).lineLimit(1)
                         if latest {
-                            Text("LAST USED").font(Theme.mono(8, weight: .heavy)).tracking(1)
-                                .foregroundStyle(selected ? Theme.background : Theme.yellow)
-                                .padding(.horizontal, 5).padding(.vertical, 1.5)
-                                .overlay(Capsule().strokeBorder(selected ? Theme.background.opacity(0.7) : Theme.yellow.opacity(0.8), lineWidth: 1))
+                            Text("last used").font(Theme.script(16)).foregroundStyle(selected ? Theme.pink : Theme.yellow)
                         }
                     }
                     Text(folder.deletingLastPathComponent().tildePath).font(Theme.mono(10, weight: .medium))
-                        .foregroundStyle(selected ? Theme.background.opacity(0.75) : Theme.dim).lineLimit(1).truncationMode(.head)
+                        .foregroundStyle(selected ? Theme.ink.opacity(0.65) : Theme.text.opacity(0.55)).lineLimit(1).truncationMode(.head)
                 }
                 Spacer(minLength: 6)
-                // Says what a click does, on every row; filled on the one Return will open.
-                HStack(spacing: 5) {
-                    Text("START").font(Theme.display(12)).tracking(1.5)
-                    Text("▶").font(.system(size: 9, weight: .heavy))
-                    if selected {
-                        Text("⏎").font(Theme.mono(9, weight: .heavy)).padding(.horizontal, 4).padding(.vertical, 1)
-                            .background(RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.18)))
-                    }
+                // Says what a click does, on every row; solid on the one Return will open.
+                HStack(spacing: 6) {
+                    Text("Start").font(Theme.prose(12.5, bold: true))
+                    Image(systemName: "play.fill").font(.system(size: 8, weight: .heavy))
+                    if selected { Text("⏎").font(Theme.mono(10, weight: .heavy)) }
                 }
                 .foregroundStyle(selected ? Theme.text : Theme.teal)
-                .padding(.horizontal, 11).frame(height: 26)
-                .background(Capsule().fill(selected ? Theme.background.opacity(0.85) : Color.clear))
-                .overlay(Capsule().strokeBorder(selected ? Color.clear : Theme.teal.opacity(0.7), lineWidth: 1.2))
+                .padding(.horizontal, 13).frame(height: 26)
+                .background {
+                    ZStack {
+                        Slip(lean: 6).fill(selected ? Theme.ink : Color.clear)
+                        Slip(lean: 6).stroke(selected ? Theme.ink : Theme.teal.opacity(0.8), lineWidth: 1.5)
+                    }
+                }
                 .padding(.trailing, 30)
             }
-            .padding(.horizontal, 14).frame(height: 46)
+            .padding(.leading, 22).padding(.trailing, 14).frame(height: 50)
             .background {
-                if selected {
-                    Slant().fill(LinearGradient(colors: [Theme.pink, Theme.orange], startPoint: .leading, endPoint: .trailing))
-                        .glow(Theme.pink, radius: 6)
-                } else {
-                    RoundedRectangle(cornerRadius: 7).fill(Theme.background.opacity(0.78))
-                        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.violet.opacity(0.45), lineWidth: 1))
+                ZStack {
+                    if selected { Slip(lean: 12).fill(Theme.pink).offset(x: 5, y: 5) }
+                    Slip(lean: 12).fill(selected ? Theme.text : Theme.ink.opacity(0.88))
+                    Slip(lean: 12).stroke(selected ? Theme.ink : Theme.violet.opacity(0.7), lineWidth: selected ? 2.5 : 1.5)
                 }
             }
+            .offset(x: selected ? -2 : 0, y: selected ? -2 : 0)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -213,9 +195,9 @@ private struct FolderRow: View {
         .overlay(alignment: .trailing) {
             Button(action: forget) {
                 Text("✕").font(Theme.mono(10, weight: .heavy))
-                    .foregroundStyle(overForget ? Theme.background : Theme.text.opacity(0.75))
+                    .foregroundStyle(overForget ? Theme.text : (selected ? Theme.ink.opacity(0.8) : Theme.text.opacity(0.75)))
                     .frame(width: 20, height: 20)
-                    .background(Circle().fill(overForget ? Theme.pink : Color.white.opacity(0.10)))
+                    .background(Rectangle().fill(overForget ? Theme.pink : Color.clear))
                     .contentShape(Circle())
             }
             .buttonStyle(.plain).focusEffectDisabled()

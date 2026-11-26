@@ -287,32 +287,35 @@ struct DockButton: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 3) {
-                Image(systemName: name).font(.system(size: 21, weight: .heavy)).frame(height: 25)
-                    .foregroundStyle(hovering ? Theme.background : color)
-                    .glow(hovering ? .clear : color, radius: 3)
-                Text(title).font(Theme.display(10.5)).tracking(0.8).foregroundStyle(hovering ? Theme.background : Theme.text)
-                Text(keys).font(Theme.mono(8.5, weight: .heavy)).foregroundStyle(hovering ? Theme.background.opacity(0.75) : color.opacity(0.9))
+            VStack(spacing: 1) {
+                Image(systemName: name).font(.system(size: 20, weight: .heavy)).frame(height: 24)
+                    .foregroundStyle(hovering || lit ? Theme.ink : color)
+                Text(title).font(Theme.poster(13.5)).foregroundStyle(hovering || lit ? Theme.ink : Theme.text)
+                Text(keys).font(Theme.mono(8.5, weight: .heavy)).foregroundStyle(hovering || lit ? Theme.ink.opacity(0.7) : color.opacity(0.9))
             }
-            .frame(width: 84, height: 62)
-            .background(RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(hovering ? AnyShapeStyle(color)
-                               : AnyShapeStyle(LinearGradient(colors: [color.opacity(lit ? 0.38 : 0.22), color.opacity(0.06)], startPoint: .top, endPoint: .bottom))))
-            .overlay(alignment: .bottomLeading) {
-                if let progress {
-                    Capsule().fill(Theme.teal).frame(width: max(4, 72 * min(1, progress)), height: 3).padding(.leading, 6).padding(.bottom, 3)
+            .frame(width: 84, height: 58)
+            .background {
+                // A cut plate with a hard shadow in its own colour; it presses in under the pointer.
+                let press: CGFloat = hovering ? 3 : 0
+                ZStack {
+                    Slip(lean: 7).fill(hovering || lit ? Theme.ink : color).offset(x: 4, y: 4)
+                    Slip(lean: 7).fill(hovering || lit ? color : Color(nsColor: NSColor(hex: 0x24134A))).offset(x: press, y: press)
+                    Slip(lean: 7).stroke(hovering || lit ? Theme.ink : color, lineWidth: 2).offset(x: press, y: press)
                 }
             }
-            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(color.opacity(lit || hovering ? 1 : 0.75), lineWidth: lit ? 2 : 1.4))
-            .glow(hovering ? color : .clear, radius: 6)
-            .scaleEffect(hovering ? 1.05 : 1)
+            .overlay(alignment: .bottomLeading) {
+                if let progress {
+                    Rectangle().fill(Theme.teal).frame(width: max(4, 60 * min(1, progress)), height: 3).padding(.leading, 10).padding(.bottom, 4)
+                }
+            }
+            .padding(.trailing, 4).padding(.bottom, 4)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).focusEffectDisabled().fixedSize()
         .onHover { hovering = $0 }
         .help(help)
         .accessibilityLabel(help)
-        .animation(.spring(duration: 0.2), value: hovering)
+        .animation(.easeOut(duration: 0.08), value: hovering)
     }
 }
 

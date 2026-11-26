@@ -367,7 +367,7 @@ final class StashModel: ObservableObject {
     }
 }
 
-/// A weapon's emblem: its symbol in the class colour on a slanted plate.
+/// A weapon's emblem: its symbol in ink on a cut block of the class colour.
 struct Emblem: View {
     var symbol: String
     var color: Color
@@ -381,18 +381,17 @@ struct Emblem: View {
 
     var body: some View {
         ZStack {
-            Slant().fill(faceDown ? Color.black.opacity(0.45) : color.opacity(0.2))
-            Slant().stroke(faceDown ? Theme.dim.opacity(0.5) : color.opacity(0.85), lineWidth: 1.2)
-            Image(systemName: name).font(.system(size: size * 0.46, weight: .heavy))
-                .foregroundStyle(faceDown ? Theme.dim : color)
-                .glow(faceDown ? .clear : color, radius: 3)
+            Slip(lean: size * 0.22).fill(faceDown ? Theme.ink : color)
+            Slip(lean: size * 0.22).stroke(faceDown ? Theme.text.opacity(0.5) : Theme.ink, lineWidth: 1.5)
+            Image(systemName: name).font(.system(size: size * 0.48, weight: .heavy))
+                .foregroundStyle(faceDown ? Theme.text.opacity(0.7) : Theme.ink)
         }
-        .frame(width: size * 1.25, height: size)
+        .frame(width: size * 1.3, height: size)
         .accessibilityHidden(true)
     }
 }
 
-/// The Stash: every command as a weapon card, with search, a detail panel and confirmation.
+/// The Stash: every command as a weapon card, with search, a detail sheet and confirmation.
 struct StashView: View {
     @ObservedObject var model: StashModel
     @ObservedObject var store: ArsenalStore
@@ -405,26 +404,29 @@ struct StashView: View {
         self.store = model.store
     }
 
-    private static let plate = Color(nsColor: NSColor(hex: 0x1A0D38))
+    private static let plate = Color(nsColor: NSColor(hex: 0x24134A))
+    private static let paper = Theme.text
 
     var body: some View {
         GeometryReader { geo in
             let wide = geo.size.width >= 900
             let narrow = geo.size.width < 640
             ZStack {
-                Theme.background.opacity(0.94).contentShape(Rectangle()).onTapGesture { model.close() }
+                Theme.background.opacity(0.95).contentShape(Rectangle()).onTapGesture { model.close() }
                 VStack(alignment: .leading, spacing: narrow ? 6 : 10) {
                     header(narrow: narrow)
                     searchField
                     if !narrow, !model.searching, let tip = store.progress.recentTips.first {
-                        Text("LAST TIP-OFF  ").font(Theme.mono(9, weight: .heavy)).tracking(1.5).foregroundStyle(Theme.yellow)
-                            + Text(tip.text).font(Theme.mono(10, weight: .medium)).foregroundStyle(Theme.text.opacity(0.75))
+                        HStack(alignment: .firstTextBaseline, spacing: 7) {
+                            Text("last tip-off").font(Theme.script(16)).foregroundStyle(Theme.yellow)
+                            Text(tip.text).font(Theme.prose(12, italic: true)).foregroundStyle(Theme.text.opacity(0.8))
+                        }
                     }
                     if wide {
-                        HStack(alignment: .top, spacing: 14) {
+                        HStack(alignment: .top, spacing: 16) {
                             classList.frame(width: 178)
-                            cards(width: geo.size.width - 178 - 290 - 28 - 56, narrow: false)
-                            panel.frame(width: 290)
+                            cards(width: geo.size.width - 178 - 300 - 32 - 56, narrow: false)
+                            panel.frame(width: 300)
                         }
                     } else {
                         classTabs
@@ -438,7 +440,7 @@ struct StashView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.25), value: model.index)
+        .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.22), value: model.index)
         .animation(.easeOut(duration: 0.15), value: model.weaponClass)
         .animation(.easeOut(duration: 0.15), value: model.confirming)
     }
@@ -448,31 +450,32 @@ struct StashView: View {
     private func header(narrow: Bool) -> some View {
         let count = store.progress.count(in: model.weapons)
         return HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text("THE STASH").font(Theme.display(narrow ? 18 : 26)).tracking(3)
-                .foregroundStyle(LinearGradient(colors: [Theme.yellow, Theme.orange, Theme.pink], startPoint: .top, endPoint: .bottom))
-                .glow(Theme.pink, radius: 5)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text("the").font(Theme.script(narrow ? 20 : 28)).foregroundStyle(Theme.yellow)
+                Text("STASH").font(Theme.poster(narrow ? 24 : 38)).foregroundStyle(Theme.text)
+                    .shadow(color: Theme.pink, radius: 0, x: 3, y: 3)
+            }
             if model.busy && model.readOnly == nil {
-                Text("CLAUDE IS BUSY — IDLE-ONLY WEAPONS WILL QUEUE").font(Theme.mono(9.5, weight: .bold)).tracking(1.5)
-                    .foregroundStyle(Theme.orange).lineLimit(1)
+                Text("Claude is busy: idle-only weapons will wait").font(Theme.prose(12, bold: true)).foregroundStyle(Theme.orange).lineLimit(1)
             }
             if let reason = model.readOnly {
-                Text(reason.uppercased()).font(Theme.mono(9.5, weight: .bold)).tracking(1.5).foregroundStyle(Theme.orange).lineLimit(1)
+                Text(reason).font(Theme.prose(12, bold: true)).foregroundStyle(Theme.orange).lineLimit(1)
             }
             Spacer(minLength: 0)
             if !model.plain {
-                Text("\(count.found) / \(count.total) FOUND").font(Theme.mono(narrow ? 10 : 12, weight: .heavy)).tracking(1.5)
+                Text("\(count.found) of \(count.total) found").font(Theme.prose(narrow ? 11.5 : 13.5, bold: true))
                     .foregroundStyle(Theme.teal).contentTransition(.numericText())
                 if !narrow {
-                    Text("RANK: \(Arsenal.ranks[store.progress.rank(in: model.weapons)])").font(Theme.mono(11, weight: .heavy)).tracking(1.5)
-                        .foregroundStyle(Theme.yellow)
+                    Text(Arsenal.ranks[store.progress.rank(in: model.weapons)]).font(Theme.poster(17)).foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 12).frame(height: 24).sticker(Slip(lean: 7), fill: Theme.yellow, shadow: Theme.pink, depth: 3)
                     let level = Arsenal.level(xp: store.progress.xp(in: model.weapons))
-                    Text("LVL \(level.level)").font(Theme.display(13)).foregroundStyle(Theme.pink)
+                    Text("Level \(level.level)").font(Theme.poster(17)).foregroundStyle(Theme.text)
                     ZStack(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.14))
-                        Capsule().fill(Theme.teal).frame(width: max(4, 90 * level.fraction))
+                        Rectangle().fill(Theme.text.opacity(0.16))
+                        Rectangle().fill(Theme.teal).frame(width: max(4, 96 * level.fraction))
                     }
-                    .frame(width: 90, height: 7)
-                    Text("\(level.into)/\(level.needed) XP").font(Theme.mono(9.5, weight: .heavy)).foregroundStyle(Theme.text.opacity(0.7))
+                    .frame(width: 96, height: 8).overlay(Rectangle().stroke(Theme.text.opacity(0.6), lineWidth: 1))
+                    Text("\(level.into)/\(level.needed)").font(Theme.mono(10, weight: .bold)).foregroundStyle(Theme.text.opacity(0.7))
                 }
             }
         }
@@ -481,22 +484,21 @@ struct StashView: View {
 
     private var searchField: some View {
         let results = model.visible.count
-        return HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .heavy)).foregroundStyle(Theme.teal)
+        return HStack(spacing: 9) {
+            Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .heavy)).foregroundStyle(Theme.ink)
             if model.query.isEmpty {
-                Text("Type to search: try \"undo\", \"side question\", \"cost\"").font(Theme.mono(12, weight: .medium)).foregroundStyle(Theme.dim)
+                Text("Type to search. Try “undo”, “side question” or “cost”.").font(Theme.prose(13, italic: true)).foregroundStyle(Theme.ink.opacity(0.55))
             } else {
-                Text(model.query).font(Theme.mono(13, weight: .bold)).foregroundStyle(Theme.text)
-                Rectangle().fill(Theme.pink).frame(width: 2, height: 15)
+                Text(model.query).font(Theme.prose(14.5, bold: true)).foregroundStyle(Theme.ink)
+                Rectangle().fill(Theme.pink).frame(width: 2.5, height: 17)
             }
             Spacer(minLength: 0)
             if model.searching {
-                Text("\(results) RESULT\(results == 1 ? "" : "S")").font(Theme.mono(9.5, weight: .heavy)).tracking(1.5).foregroundStyle(Theme.teal)
+                Text(results == 1 ? "1 result" : "\(results) results").font(Theme.prose(12, bold: true)).foregroundStyle(Theme.ink.opacity(0.7))
             }
         }
-        .padding(.horizontal, 12).frame(height: 32)
-        .background(RoundedRectangle(cornerRadius: 7).fill(Self.plate.opacity(0.95)))
-        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(model.searching ? Theme.pink : Theme.violet.opacity(0.5), lineWidth: 1.2))
+        .padding(.horizontal, 20).frame(height: 34)
+        .sticker(Slip(lean: 10), fill: Self.paper, shadow: model.searching ? Theme.pink : Theme.violet, depth: 3)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Search weapons")
         .accessibilityValue(model.query.isEmpty ? "Empty. Type to search." : "\(model.query), \(results) results")
@@ -510,32 +512,38 @@ struct StashView: View {
         return weaponClass.counts && !model.plain ? "\(count.found)/\(count.total)" : "\(count.total)"
     }
 
+    private func hover(_ weaponClass: Weapon.Class, _ inside: Bool) {
+        hoverClass = inside ? weaponClass : (hoverClass == weaponClass ? nil : hoverClass)
+    }
+
     private var classList: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 7) {
             ForEach(model.classes, id: \.self) { weaponClass in
                 let current = weaponClass == model.weaponClass && !model.searching
                 let hovered = hoverClass == weaponClass && !current
                 Button { model.choose(weaponClass) } label: {
                     HStack(spacing: 8) {
-                        Text(current || hovered ? "▸" : " ").font(Theme.display(12)).foregroundStyle(current ? Theme.background : Theme.pink)
-                        Text(weaponClass.title).font(Theme.display(13)).tracking(1.2)
-                            .foregroundStyle(current ? Theme.background : hovered ? Theme.yellow : Theme.text)
+                        Rectangle().fill(weaponClass.color).frame(width: 7, height: 16)
+                        Text(weaponClass.title).font(Theme.poster(17)).foregroundStyle(current ? Theme.ink : Theme.text)
                         Spacer(minLength: 0)
-                        Text(classProgress(weaponClass)).font(Theme.mono(10, weight: .heavy))
-                            .foregroundStyle(current ? Theme.background.opacity(0.8) : weaponClass.color)
+                        Text(classProgress(weaponClass)).font(Theme.mono(11, weight: .heavy))
+                            .foregroundStyle(current ? Theme.ink.opacity(0.75) : Theme.text.opacity(0.7))
                     }
-                    .padding(.horizontal, 10).frame(height: 30)
-                    .background(Slant().fill(current ? AnyShapeStyle(LinearGradient(colors: [Theme.pink, Theme.orange], startPoint: .leading, endPoint: .trailing))
-                                             : hovered ? AnyShapeStyle(LinearGradient(colors: [Theme.pink.opacity(0.45), Theme.orange.opacity(0.25)], startPoint: .leading, endPoint: .trailing))
-                                             : AnyShapeStyle(Self.plate.opacity(0.9))))
-                    .overlay(Slant().stroke(current && model.pane == .classes ? Theme.text : hovered ? Theme.pink : Color.clear, lineWidth: 1.5))
-                    .glow(hovered ? Theme.pink : .clear, radius: 4)
-                    .offset(x: hovered ? 4 : 0)
+                    .padding(.leading, 16).padding(.trailing, 14).frame(height: 32)
+                    .background {
+                        ZStack {
+                            if current || hovered { Slip(lean: 9).fill(Theme.pink).offset(x: current ? 4 : 3, y: current ? 4 : 3) }
+                            Slip(lean: 9).fill(current ? Self.paper : Self.plate)
+                            Slip(lean: 9).stroke(current ? Theme.ink : (model.pane == .classes && current ? Theme.text : weaponClass.color.opacity(hovered ? 1 : 0.6)),
+                                                 lineWidth: current ? 2.5 : 1.5)
+                        }
+                    }
+                    .offset(x: hovered ? -2 : 0, y: hovered ? -2 : 0)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).focusEffectDisabled()
-                .onHover { hoverClass = $0 ? weaponClass : (hoverClass == weaponClass ? nil : hoverClass) }
-                .animation(.easeOut(duration: 0.12), value: hovered)
+                .onHover { hover(weaponClass, $0) }
+                .animation(.easeOut(duration: 0.1), value: hovered)
                 .accessibilityLabel("\(weaponClass.title), \(weaponClass.blurb)")
                 .accessibilityValue(classProgress(weaponClass) + (current ? ", selected" : ""))
             }
@@ -543,19 +551,24 @@ struct StashView: View {
     }
 
     private var classTabs: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 5) {
             ForEach(model.classes, id: \.self) { weaponClass in
                 let current = weaponClass == model.weaponClass && !model.searching
                 Button { model.choose(weaponClass) } label: {
-                    Text(weaponClass.title).font(Theme.display(10.5)).tracking(0.8).lineLimit(1).minimumScaleFactor(0.6)
-                        .foregroundStyle(current ? Theme.background : Theme.text)
-                        .padding(.horizontal, 7).frame(maxWidth: .infinity).frame(height: 24)
-                        .background(Capsule().fill(current ? weaponClass.color : hoverClass == weaponClass ? weaponClass.color.opacity(0.35) : Self.plate.opacity(0.9)))
-                        .overlay(Capsule().strokeBorder(weaponClass.color.opacity(0.7), lineWidth: 1))
-                        .contentShape(Capsule())
+                    Text(weaponClass.title).font(Theme.poster(13)).lineLimit(1).minimumScaleFactor(0.6)
+                        .foregroundStyle(current ? Theme.ink : Theme.text)
+                        .padding(.horizontal, 7).frame(maxWidth: .infinity).frame(height: 26)
+                        .background {
+                            ZStack {
+                                if current { Slip(lean: 6).fill(Theme.pink).offset(x: 3, y: 3) }
+                                Slip(lean: 6).fill(current ? Self.paper : hoverClass == weaponClass ? weaponClass.color.opacity(0.4) : Self.plate)
+                                Slip(lean: 6).stroke(current ? Theme.ink : weaponClass.color.opacity(0.7), lineWidth: current ? 2 : 1.3)
+                            }
+                        }
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).focusEffectDisabled()
-                .onHover { hoverClass = $0 ? weaponClass : (hoverClass == weaponClass ? nil : hoverClass) }
+                .onHover { hover(weaponClass, $0) }
                 .accessibilityLabel(weaponClass.title).accessibilityValue(classProgress(weaponClass))
             }
         }
@@ -570,32 +583,33 @@ struct StashView: View {
                     .frame(minWidth: 0, maxWidth: .infinity).frame(height: 104).clipped()
                 LinearGradient(colors: [Theme.background.opacity(0.85), Theme.background.opacity(0)], startPoint: .leading, endPoint: .center)
             } else {
-                LinearGradient(colors: [weaponClass.color.opacity(0.35), Theme.background], startPoint: .leading, endPoint: .trailing)
+                weaponClass.color.opacity(0.3)
             }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(weaponClass.title).font(Theme.display(24)).tracking(2).foregroundStyle(Theme.text)
-                    .shadow(color: Theme.background, radius: 0, x: 2, y: 2)
-                Text(weaponClass.blurb.uppercased()).font(Theme.mono(9.5, weight: .heavy)).tracking(2).foregroundStyle(weaponClass.color)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(weaponClass.title).font(Theme.poster(36)).foregroundStyle(Theme.text)
+                    .shadow(color: Theme.ink, radius: 0, x: 3, y: 3)
+                Text(weaponClass.blurb).font(Theme.script(19)).foregroundStyle(weaponClass.color)
+                    .shadow(color: Theme.ink, radius: 0, x: 1.5, y: 1.5)
             }
-            .padding(.leading, 16)
+            .padding(.leading, 18)
         }
         .frame(height: 104)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(weaponClass.color.opacity(0.6), lineWidth: 1))
+        .clipShape(Rectangle())
+        .overlay(Rectangle().stroke(Theme.ink, lineWidth: 2.5))
+        .background(Rectangle().fill(weaponClass.color).offset(x: 5, y: 5))
+        .padding(.trailing, 5).padding(.bottom, 6)
         .accessibilityHidden(true)
     }
 
     private func cards(width: CGFloat, narrow: Bool) -> some View {
-        let columns = narrow ? 1 : max(1, Int(max(0, width) / 196))
+        let columns = narrow ? 1 : max(1, Int(max(0, width) / 200))
         let weapons = model.visible
         let rows = stride(from: 0, to: weapons.count, by: columns).map { Array(weapons[$0..<min($0 + columns, weapons.count)]) }
-        let content = VStack(alignment: .leading, spacing: 8) {
+        let content = VStack(alignment: .leading, spacing: 11) {
             if !narrow && !model.searching { classBanner(model.weaponClass) }
-            if weapons.isEmpty {
-                noResults
-            }
+            if weapons.isEmpty { noResults }
             ForEach(Array(rows.enumerated()), id: \.offset) { rowIndex, row in
-                HStack(spacing: 8) {
+                HStack(spacing: 11) {
                     ForEach(Array(row.enumerated()), id: \.element.id) { column, weapon in
                         card(weapon, selected: rowIndex * columns + column == model.index && model.pane == .grid, narrow: narrow)
                             .id(weapon.id)
@@ -606,13 +620,14 @@ struct StashView: View {
                 }
             }
         }
+        .padding(.trailing, 6).padding(.bottom, 6).padding(.top, 3).padding(.leading, 3)
         let _ = (model.columns = columns)
         return Group {
             if model.flat {
                 content
             } else {
                 ScrollViewReader { proxy in
-                    ScrollView { content.padding(.vertical, 2) }
+                    ScrollView { content }
                         .onChange(of: model.index) { _, _ in if let id = model.selected?.id { proxy.scrollTo(id) } }
                 }
             }
@@ -621,16 +636,16 @@ struct StashView: View {
     }
 
     private var noResults: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("NO WEAPON BY THAT NAME").font(Theme.display(15)).tracking(1.5).foregroundStyle(Theme.orange)
+        VStack(alignment: .leading, spacing: 9) {
+            Text("NO WEAPON BY THAT NAME").font(Theme.poster(22)).foregroundStyle(Theme.orange)
             if !model.suggestions.isEmpty {
-                Text("CLOSEST").font(Theme.mono(9, weight: .heavy)).tracking(2).foregroundStyle(Theme.teal)
+                Text("closest").font(Theme.script(18)).foregroundStyle(Theme.yellow)
                 ForEach(model.suggestions) { weapon in
                     Button { model.show(weapon) } label: {
-                        HStack(spacing: 8) {
+                        HStack(spacing: 9) {
                             Emblem(symbol: weapon.symbol, color: weapon.weaponClass.color, size: 22)
-                            Text(weapon.name).font(Theme.display(12)).foregroundStyle(Theme.text)
-                            Text(weapon.summary).font(Theme.mono(10, weight: .medium)).foregroundStyle(Theme.dim).lineLimit(1)
+                            Text(weapon.name).font(Theme.poster(15)).foregroundStyle(Theme.text)
+                            Text(weapon.summary).font(Theme.prose(12)).foregroundStyle(Theme.text.opacity(0.7)).lineLimit(1)
                         }
                     }
                     .buttonStyle(.plain).focusEffectDisabled()
@@ -658,48 +673,63 @@ struct StashView: View {
         return parts.joined(separator: ", ")
     }
 
+    /// A card is a dark cut plate; the selected one turns to paper.
     private func card(_ weapon: Weapon, selected: Bool, narrow: Bool) -> some View {
         let color = weapon.weaponClass.color
         let down = model.faceDown(weapon)
         let found = store.progress.isFound(weapon)
-        let dimmed = !weapon.available || (!model.plain && !found && !down && weapon.weaponClass.counts)
+        let hovered = hoverCard == weapon.id && !selected
+        let ink = selected ? Theme.ink : Theme.text
         return Button {
             if selected { model.activate() } else { model.select(weapon) }
         } label: {
-            HStack(alignment: .top, spacing: 9) {
+            HStack(alignment: .top, spacing: 10) {
                 Emblem(symbol: weapon.symbol, color: color, size: narrow ? 26 : 34, faceDown: down)
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 5) {
-                        Text(down ? "? ? ?" : weapon.name).font(Theme.display(narrow ? 11.5 : 12.5)).tracking(0.6)
-                            .foregroundStyle(selected ? Theme.yellow : Theme.text).lineLimit(1).minimumScaleFactor(0.7)
-                        if weapon.confirm && !down { Text("⚠").font(.system(size: 9)).foregroundStyle(Theme.orange) }
-                        if weapon.cost != nil && !down { Text("$").font(Theme.mono(9, weight: .heavy)).foregroundStyle(Theme.yellow) }
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(down ? "? ? ?" : weapon.name).font(Theme.poster(narrow ? 15 : 17.5))
+                            .foregroundStyle(down && !selected ? Theme.text.opacity(0.6) : ink).lineLimit(1).minimumScaleFactor(0.7)
+                        if weapon.confirm && !down {
+                            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10, weight: .bold)).foregroundStyle(selected ? Theme.ink : Theme.orange)
+                        }
+                        if weapon.cost != nil && !down {
+                            Image(systemName: "dollarsign.circle.fill").font(.system(size: 10.5, weight: .bold)).foregroundStyle(selected ? Theme.ink : Theme.yellow)
+                        }
                         Spacer(minLength: 0)
                         if let pin = model.pinNumber(weapon) {
-                            Text("⌘\(pin)").font(Theme.mono(8.5, weight: .heavy)).foregroundStyle(Theme.background)
-                                .padding(.horizontal, 4).padding(.vertical, 1).background(Capsule().fill(Theme.teal))
+                            Text("⌘\(pin)").font(Theme.mono(9.5, weight: .heavy)).foregroundStyle(Theme.ink)
+                                .padding(.horizontal, 5).padding(.vertical, 1).background(Theme.teal)
                         }
                     }
-                    Text(down ? weapon.useWhen : weapon.label).font(Theme.mono(down ? 9.5 : 10.5, weight: down ? .medium : .bold))
-                        .foregroundStyle(down ? Theme.text.opacity(0.7) : color).lineLimit(down ? 2 : 1)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if !narrow && !down {
-                        Text(weapon.summary).font(Theme.mono(9.5, weight: .regular)).foregroundStyle(Theme.text.opacity(0.7))
+                    if down {
+                        Text(weapon.useWhen).font(Theme.prose(11.5, italic: true)).foregroundStyle(ink.opacity(0.8))
                             .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text(weapon.label).font(Theme.mono(11, weight: .heavy)).foregroundStyle(Theme.ink)
+                            .padding(.horizontal, 5).padding(.vertical, 1).background(color.opacity(selected ? 0.6 : 0.95))
+                        if !narrow {
+                            Text(weapon.summary).font(Theme.prose(11.5)).foregroundStyle(ink.opacity(0.82))
+                                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        }
                     }
-                    if !narrow { badge(weapon, down: down, found: found) }
+                    if !narrow { badge(weapon, down: down, found: found, onPaper: selected) }
                 }
             }
-            .padding(9)
-            .frame(maxWidth: .infinity, minHeight: narrow ? 46 : 96, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Self.plate.opacity(down ? 0.75 : 0.95)))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(selected ? Theme.pink : hoverCard == weapon.id ? Theme.pink.opacity(0.8) : color.opacity(down ? 0.25 : 0.45),
-                              lineWidth: selected ? 2 : hoverCard == weapon.id ? 1.5 : 1))
-            .glow(selected ? Theme.pink : hoverCard == weapon.id ? Theme.pink.opacity(0.6) : .clear, radius: selected ? 5 : 3)
-            .opacity(dimmed && !selected && hoverCard != weapon.id ? 0.62 : 1)
-            .scaleEffect(selected && !reduceMotion ? 1.025 : 1)
-            .offset(y: selected && !reduceMotion ? -2 : 0)
+            .padding(.leading, 14).padding(.trailing, 14).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: narrow ? 46 : 104, alignment: .topLeading)
+            .background {
+                ZStack {
+                    if selected || hovered { Slip(lean: 9).fill(selected ? Theme.pink : color).offset(x: selected ? 5 : 3, y: selected ? 5 : 3) }
+                    Slip(lean: 9).fill(selected ? Self.paper : (down ? Theme.ink : Self.plate))
+                    if down && !selected {
+                        Slip(lean: 9).stroke(Theme.text.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                    } else {
+                        Slip(lean: 9).stroke(selected ? Theme.ink : color.opacity(hovered ? 1 : 0.7), lineWidth: selected ? 2.5 : 1.5)
+                    }
+                }
+            }
+            .opacity(weapon.available ? 1 : 0.5)
+            .offset(x: selected || hovered ? -2 : 0, y: selected || hovered ? -2 : 0)
             .rotation3DEffect(.degrees(down || reduceMotion ? 0 : 360), axis: (x: 0, y: 1, z: 0))
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: down)
             .contentShape(Rectangle())
@@ -728,97 +758,121 @@ struct StashView: View {
     }
 
     @ViewBuilder
-    private func badge(_ weapon: Weapon, down: Bool, found: Bool) -> some View {
+    private func badge(_ weapon: Weapon, down: Bool, found: Bool, onPaper: Bool) -> some View {
+        let quiet = onPaper ? Theme.ink.opacity(0.65) : Theme.text.opacity(0.6)
         if !weapon.available {
-            Text("NOT IN YOUR VERSION").font(Theme.mono(8, weight: .heavy)).tracking(1).foregroundStyle(Theme.dim)
+            Text("Not in your version").font(Theme.prose(10.5, italic: true)).foregroundStyle(quiet)
         } else if down {
-            Text("HIDDEN · ⏎ TURN OVER").font(Theme.mono(8, weight: .heavy)).tracking(1).foregroundStyle(Theme.violet)
+            Text("Hidden. Return turns it over.").font(Theme.prose(10.5, bold: true)).foregroundStyle(onPaper ? Theme.ink : Theme.violet)
         } else if weapon.fire == .note || !weapon.weaponClass.counts || model.plain {
             let uses = store.progress.useCount(weapon.id)
-            if uses > 0 { Text("USED \(uses)×").font(Theme.mono(8, weight: .heavy)).tracking(1).foregroundStyle(Theme.dim) }
+            if uses > 0 { Text("Used \(uses) time\(uses == 1 ? "" : "s")").font(Theme.prose(10.5, italic: true)).foregroundStyle(quiet) }
         } else if found {
             HStack(spacing: 2) {
                 ForEach(0..<3, id: \.self) { star in
-                    Text(star < store.progress.stars(weapon.id) ? "★" : "☆").font(.system(size: 10))
-                        .foregroundStyle(star < store.progress.stars(weapon.id) ? Theme.yellow : Theme.dim)
+                    Image(systemName: star < store.progress.stars(weapon.id) ? "star.fill" : "star").font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(star < store.progress.stars(weapon.id) ? (onPaper ? Theme.pink : Theme.yellow) : quiet)
                 }
             }
         } else {
-            Text("UNTRIED").font(Theme.mono(8, weight: .heavy)).tracking(1.5).foregroundStyle(Theme.teal)
+            Text("untried").font(Theme.script(15)).foregroundStyle(onPaper ? Theme.pink : Theme.teal)
         }
     }
 
-    // MARK: Panel
+    // MARK: Detail sheet
 
     private func fireLabel(_ weapon: Weapon) -> String {
-        if model.faceDown(weapon) { return "TURN OVER" }
-        if weapon.confirm { return "REVIEW" }
-        return weapon.takesWords ? "TYPE IT" : "FIRE"
+        if model.faceDown(weapon) { return "Turn it over" }
+        if weapon.confirm { return "Review" }
+        return weapon.takesWords ? "Type it" : "Fire"
     }
 
+    /// The informant's sheet on the selected weapon: paper, with the actions as buttons.
     private var panel: some View {
         VStack(alignment: .leading, spacing: 9) {
             if let weapon = model.selected {
                 let down = model.faceDown(weapon)
                 let color = weapon.weaponClass.color
-                HStack(spacing: 10) {
-                    Emblem(symbol: weapon.symbol, color: color, size: 44, faceDown: down)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(down ? "? ? ?" : weapon.name).font(Theme.display(17)).tracking(0.5).foregroundStyle(Theme.yellow)
+                HStack(alignment: .top, spacing: 11) {
+                    Emblem(symbol: weapon.symbol, color: color, size: 46, faceDown: down)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(down ? "? ? ?" : weapon.name).font(Theme.poster(27)).foregroundStyle(Theme.ink)
                             .lineLimit(2).minimumScaleFactor(0.6)
                         if !down {
-                            Text([weapon.label, weapon.key].compactMap { $0 }.joined(separator: " · "))
-                                .font(Theme.mono(11, weight: .heavy)).foregroundStyle(color)
+                            HStack(spacing: 5) {
+                                ForEach([weapon.label, weapon.key].compactMap { $0 }, id: \.self) { way in
+                                    Text(way).font(Theme.mono(11.5, weight: .heavy)).foregroundStyle(Theme.ink)
+                                        .padding(.horizontal, 6).padding(.vertical, 1.5).background(color.opacity(0.6))
+                                }
+                            }
                         }
                     }
                 }
                 if !down {
-                    Text(weapon.summary).font(Theme.mono(11, weight: .medium)).foregroundStyle(Theme.text.opacity(0.92))
+                    Text(weapon.summary).font(Theme.prose(13.5)).foregroundStyle(Theme.ink)
                         .lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                 }
                 if !weapon.useWhen.isEmpty {
-                    Text("USE WHEN").font(Theme.mono(9, weight: .heavy)).tracking(2.5).foregroundStyle(Theme.teal).padding(.top, 2)
-                    Text(weapon.useWhen).font(Theme.mono(11, weight: .medium)).foregroundStyle(Theme.text.opacity(0.92))
+                    Text("use it when").font(Theme.script(19)).foregroundStyle(Theme.pink).padding(.top, 2)
+                    Text(weapon.useWhen).font(Theme.prose(13, italic: true)).foregroundStyle(Theme.ink)
                         .lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                 }
                 if !down {
                     VStack(alignment: .leading, spacing: 3) {
                         if weapon.fire != .note { fact("clock", weapon.whenText) }
-                        if weapon.confirm { fact("exclamationmark.triangle.fill", "Asks before firing", Theme.orange) }
-                        if let cost = weapon.cost { fact("dollarsign.circle.fill", cost.prefix(1).uppercased() + cost.dropFirst(), Theme.yellow) }
+                        if weapon.confirm { fact("exclamationmark.triangle.fill", "Asks before firing") }
+                        if let cost = weapon.cost { fact("dollarsign.circle.fill", cost.prefix(1).uppercased() + cost.dropFirst()) }
                         if case .keys = weapon.fire { fact("keyboard", "Default key; yours may differ") }
                         let uses = store.progress.useCount(weapon.id)
                         if weapon.fire != .note { fact("number", uses == 0 ? "Not used yet" : "Used \(uses) time\(uses == 1 ? "" : "s")") }
-                        if let pin = model.pinNumber(weapon) { fact("pin.fill", "Pinned: ⌘\(pin)", Theme.teal) }
+                        if let pin = model.pinNumber(weapon) { fact("pin.fill", "Pinned on ⌘\(pin)") }
                         if store.progress.muted.contains(weapon.id) { fact("bell.slash.fill", "Tips about this are off") }
                     }
-                    .padding(.top, 2)
+                    .padding(.top, 3)
                 }
                 if let confirming = model.confirming, confirming.id == weapon.id {
                     confirmBox(weapon)
                 } else {
                     if let message = model.message {
-                        Text(message).font(Theme.mono(10.5, weight: .bold)).foregroundStyle(Theme.orange)
+                        Text(message).font(Theme.prose(12, bold: true)).foregroundStyle(Theme.ink)
+                            .padding(.horizontal, 7).padding(.vertical, 3).background(Theme.orange.opacity(0.75))
                             .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
                     }
-                    Spacer(minLength: 4)
-                    VStack(alignment: .leading, spacing: 3) {
-                        if weapon.fire != .note && weapon.available { action("⏎", fireLabel(weapon), Theme.pink) }
-                        if !down && weapon.fire != .note { action("⌘D", model.pinNumber(weapon) == nil ? "PIN" : "UNPIN") }
-                        if !down { action("⌘C", "COPY COMMAND") }
-                        if !down && weapon.weaponClass != .yours { action("⌘O", "OPEN DOCS") }
-                        if !down && weapon.weaponClass.counts { action("⌘U", store.progress.marked.contains(weapon.id) ? "UNMARK" : "I ALREADY USE THIS") }
-                        if !down { action("⌘E", store.progress.muted.contains(weapon.id) ? "TIP ME AGAIN" : "DON'T TIP ME") }
+                    Spacer(minLength: 6)
+                    if weapon.fire != .note && weapon.available {
+                        PlateButton(title: fireLabel(weapon), keys: "⏎", fill: Theme.pink, shadow: Theme.ink, big: true) { model.activate() }
+                    }
+                    if !down {
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(spacing: 7) {
+                                if weapon.fire != .note { PlateButton(title: model.pinNumber(weapon) == nil ? "Pin" : "Unpin", keys: "⌘D") { model.togglePin() } }
+                                PlateButton(title: "Copy", keys: "⌘C") { model.copyCommand() }
+                                if weapon.weaponClass != .yours { PlateButton(title: "Docs", keys: "⌘O") { model.openDocs() } }
+                            }
+                            HStack(spacing: 7) {
+                                if weapon.weaponClass.counts {
+                                    PlateButton(title: store.progress.marked.contains(weapon.id) ? "Unmark" : "I use this", keys: "⌘U") { model.toggleMarked() }
+                                }
+                                PlateButton(title: store.progress.muted.contains(weapon.id) ? "Tips on" : "No tips", keys: "⌘E") { model.toggleMuted() }
+                            }
+                        }
+                        .padding(.top, 3)
                     }
                 }
             } else {
-                Text("Nothing selected").font(Theme.mono(11, weight: .medium)).foregroundStyle(Theme.dim)
+                Text("Nothing selected").font(Theme.prose(13, italic: true)).foregroundStyle(Theme.ink.opacity(0.6))
             }
         }
-        .padding(14)
+        .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Self.plate.opacity(0.96)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.teal.opacity(0.7), lineWidth: 1.2))
+        .background {
+            ZStack {
+                Rectangle().fill(model.selected?.weaponClass.color ?? Theme.pink).offset(x: 6, y: 6)
+                Rectangle().fill(Self.paper)
+                Rectangle().stroke(Theme.ink, lineWidth: 2.5)
+            }
+        }
+        .padding(.trailing, 6).padding(.bottom, 6)
         .task(id: model.selected?.id) {
             // Two seconds on a card counts as reading it.
             guard let weapon = model.selected else { return }
@@ -827,93 +881,119 @@ struct StashView: View {
         }
     }
 
-    private func fact(_ symbol: String, _ text: String, _ color: Color = Theme.dim) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 9, weight: .bold)).foregroundStyle(color).frame(width: 12)
-            Text(text).font(Theme.mono(10, weight: .medium)).foregroundStyle(color == Theme.dim ? Theme.text.opacity(0.75) : color)
-        }
-    }
-
-    private func action(_ keys: String, _ title: String, _ color: Color = Theme.text) -> some View {
+    private func fact(_ symbol: String, _ text: String) -> some View {
         HStack(spacing: 7) {
-            Text(keys).font(Theme.mono(9.5, weight: .heavy)).foregroundStyle(Theme.background)
-                .frame(minWidth: 24).padding(.horizontal, 3).padding(.vertical, 1.5)
-                .background(RoundedRectangle(cornerRadius: 3).fill(color == Theme.text ? Theme.text.opacity(0.75) : color))
-            Text(title).font(Theme.mono(9.5, weight: .heavy)).tracking(1.5).foregroundStyle(color == Theme.text ? Theme.text.opacity(0.8) : color)
+            Image(systemName: symbol).font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.ink.opacity(0.75)).frame(width: 13)
+            Text(text).font(Theme.prose(11.5)).foregroundStyle(Theme.ink.opacity(0.85))
         }
     }
 
     private func confirmBox(_ weapon: Weapon) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("ARE YOU SURE?").font(Theme.display(14)).tracking(1.5).foregroundStyle(Theme.orange)
+            Text("ARE YOU SURE?").font(Theme.poster(22)).foregroundStyle(Theme.ink)
             Text(weapon.cost.map { "This \($0)." } ?? "This cannot be undone from here.")
-                .font(Theme.mono(10.5, weight: .medium)).foregroundStyle(Theme.text.opacity(0.85))
-            HStack(spacing: 8) {
-                choice("KEEP IT", chosen: !model.confirmFire, color: Theme.teal) { model.confirmFire = false; model.settleConfirm() }
-                choice("FIRE \(weapon.label)", chosen: model.confirmFire, color: Theme.pink) { model.confirmFire = true; model.settleConfirm() }
+                .font(Theme.prose(12.5)).foregroundStyle(Theme.ink)
+            HStack(spacing: 9) {
+                PlateButton(title: "Keep it", keys: nil, fill: model.confirmFire ? Self.paper : Theme.teal, shadow: model.confirmFire ? .clear : Theme.ink, big: true) {
+                    model.confirmFire = false
+                    model.settleConfirm()
+                }
+                PlateButton(title: "Fire \(weapon.label)", keys: nil, fill: model.confirmFire ? Theme.pink : Self.paper, shadow: model.confirmFire ? Theme.ink : .clear, big: true) {
+                    model.confirmFire = true
+                    model.settleConfirm()
+                }
             }
-            Text("←→ CHOOSE   ⏎ CONFIRM   ESC CANCEL").font(Theme.mono(8.5, weight: .bold)).tracking(1).foregroundStyle(Theme.text.opacity(0.6))
+            Text("←→ choose   ⏎ confirm   esc cancel").font(Theme.prose(10.5, bold: true)).foregroundStyle(Theme.ink.opacity(0.65))
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.background.opacity(0.9)))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.orange, lineWidth: 1.5))
-        .padding(.top, 4)
+        .padding(11)
+        .background(Theme.yellow)
+        .overlay(Rectangle().stroke(Theme.ink, style: StrokeStyle(lineWidth: 2, dash: [7, 4])))
+        .padding(.top, 5)
     }
 
-    private func choice(_ title: String, chosen: Bool, color: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(Theme.mono(10.5, weight: .heavy)).tracking(1).lineLimit(1).minimumScaleFactor(0.6)
-                .foregroundStyle(chosen ? Theme.background : color)
-                .padding(.horizontal, 10).frame(height: 28).frame(maxWidth: .infinity)
-                .background(Capsule().fill(chosen ? color : Color.clear))
-                .overlay(Capsule().strokeBorder(color, lineWidth: 1.5))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain).focusEffectDisabled()
-        .accessibilityValue(chosen ? "selected" : "")
-    }
-
-    /// The detail panel for windows too narrow for a third column.
+    /// The detail sheet for windows too narrow for a third column.
     private func strip(_ weapon: Weapon) -> some View {
         let down = model.faceDown(weapon)
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 5) {
             if let confirming = model.confirming, confirming.id == weapon.id {
                 confirmBox(weapon)
             } else {
-                Text(down ? weapon.useWhen : weapon.summary).font(Theme.mono(10.5, weight: .medium)).foregroundStyle(Theme.text.opacity(0.9))
+                Text(down ? weapon.useWhen : weapon.summary).font(Theme.prose(12)).foregroundStyle(Theme.ink)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 10) {
                     if let message = model.message {
-                        Text(message).font(Theme.mono(9.5, weight: .bold)).foregroundStyle(Theme.orange).lineLimit(1)
+                        Text(message).font(Theme.prose(11, bold: true)).foregroundStyle(Theme.ink).lineLimit(1)
                     } else if !down && weapon.fire != .note {
-                        Text(weapon.whenText.uppercased()).font(Theme.mono(8.5, weight: .heavy)).tracking(1).foregroundStyle(Theme.dim).lineLimit(1)
+                        Text(weapon.whenText).font(Theme.prose(10.5, italic: true)).foregroundStyle(Theme.ink.opacity(0.7)).lineLimit(1)
                     }
                     Spacer(minLength: 0)
-                    if weapon.fire != .note && weapon.available { action("⏎", fireLabel(weapon), Theme.pink) }
+                    if weapon.fire != .note && weapon.available {
+                        PlateButton(title: fireLabel(weapon), keys: "⏎", fill: Theme.pink, shadow: Theme.ink) { model.activate() }
+                    }
                 }
             }
         }
-        .padding(9)
+        .padding(.horizontal, 16).padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Self.plate.opacity(0.96)))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.teal.opacity(0.7), lineWidth: 1))
+        .sticker(Slip(lean: 8), fill: Self.paper, shadow: weapon.weaponClass.color, depth: 4)
+        .padding(.trailing, 4).padding(.bottom, 4)
     }
 
     private func footer(wide: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 2) {
             if wide {
-                Text("WHEEL: YOUR REGULARS   ·   STASH: EVERYTHING   ·   LOADOUT: HOW CLAUDE STARTS")
-                    .font(Theme.mono(9, weight: .bold)).tracking(1.5).foregroundStyle(Theme.teal.opacity(0.85))
+                Text("The wheel holds your regulars. The Stash holds everything. The Loadout decides how Claude starts.")
+                    .font(Theme.prose(11, italic: true)).foregroundStyle(Theme.teal.opacity(0.9))
             }
-            Text(wide ? "←→↑↓ MOVE    TAB CLASSES    TYPE TO SEARCH    ⏎ FIRE    ⌘D PIN / UNPIN    ESC CLEAR, THEN CLOSE"
-                      : "↑↓ MOVE   TYPE TO SEARCH   ⏎ FIRE   ⌘D PIN   ESC")
-                .font(Theme.mono(9.5, weight: .bold)).tracking(1).foregroundStyle(Theme.text.opacity(0.6)).lineLimit(1).minimumScaleFactor(0.7)
+            Text(wide ? "←→↑↓ move     tab classes     type to search     ⏎ fire     ⌘D pin or unpin     esc clear, then close"
+                      : "↑↓ move     type to search     ⏎ fire     ⌘D pin     esc")
+                .font(Theme.prose(11, bold: true)).foregroundStyle(Theme.text.opacity(0.6)).lineLimit(1).minimumScaleFactor(0.7)
         }
         .accessibilityHidden(true)
     }
 }
 
-/// The tip-off that takes the job text's place in the bottom strip.
+/// A cut-plate button: flat fill, ink outline, hard shadow that presses in on hover.
+struct PlateButton: View {
+    var title: String
+    var keys: String?
+    var fill: Color = Theme.text
+    var shadow: Color = Theme.ink
+    var big = false
+    var action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        let depth: CGFloat = big ? 4 : 2.5
+        let press: CGFloat = hovering ? depth - 1 : 0
+        Button(action: action) {
+            HStack(spacing: big ? 9 : 5) {
+                Text(big ? title.uppercased() : title).font(big ? Theme.poster(20) : Theme.prose(11.5, bold: true)).lineLimit(1).minimumScaleFactor(0.55)
+                if let keys {
+                    Text(keys).font(Theme.mono(big ? 11 : 9, weight: .heavy)).foregroundStyle(Theme.text)
+                        .padding(.horizontal, big ? 6 : 4).padding(.vertical, 1.5).background(Theme.ink)
+                }
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, big ? 14 : 10).frame(height: big ? 40 : 26).frame(maxWidth: big ? .infinity : nil)
+            .background {
+                ZStack {
+                    Slip(lean: big ? 9 : 5).fill(shadow).offset(x: depth, y: depth)
+                    Slip(lean: big ? 9 : 5).fill(fill).offset(x: press, y: press)
+                    Slip(lean: big ? 9 : 5).stroke(Theme.ink, lineWidth: big ? 2.5 : 1.5).offset(x: press, y: press)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).focusEffectDisabled()
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.08), value: hovering)
+        .padding(.trailing, depth).padding(.bottom, depth)
+        .accessibilityLabel(title)
+    }
+}
+
+/// The tip-off: a paper slip from the informant, in the job text's place in the bottom strip.
 struct TipChip: View {
     var tip: ActiveTip
     var weapon: Weapon?
@@ -923,42 +1003,43 @@ struct TipChip: View {
     var mute: () -> Void
     @State private var arrived = false
 
-    private var keyLabel: String? {
+    private var useLabel: String? {
         switch tip.action {
-        case .fire: return "⌘⏎ USE"
-        case .review: return "⌘⏎ REVIEW"
+        case .fire: return "Use it"
+        case .review: return "Review"
         case .none: return nil
         }
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            if let weapon { Emblem(symbol: weapon.symbol, color: weapon.weaponClass.color, size: 22) }
-            if !short {
-                Text("TIP-OFF").font(Theme.display(12)).tracking(1.5).foregroundStyle(Theme.yellow).glow(Theme.yellow, radius: 2).fixedSize()
-            }
-            Text(short ? tip.short : tip.text).font(Theme.mono(short ? 11 : 12, weight: .bold)).foregroundStyle(Theme.text)
+        HStack(spacing: 9) {
+            Text("tip-off").font(Theme.script(17)).foregroundStyle(Theme.ink)
+                .padding(.horizontal, 12).frame(maxHeight: .infinity).background(Slip(lean: 8).fill(Theme.yellow))
+            Text(short ? tip.short : tip.text).font(short ? Theme.poster(15) : Theme.prose(13, bold: true)).foregroundStyle(Theme.ink)
                 .lineLimit(1).truncationMode(.tail)
-            if let keyLabel {
+            if let useLabel {
                 Button(action: accept) {
-                    Text(short ? "⌘⏎" : keyLabel).font(Theme.mono(9.5, weight: .heavy)).tracking(1).foregroundStyle(Theme.background)
-                        .padding(.horizontal, 7).padding(.vertical, 3).background(Capsule().fill(Theme.pink))
+                    HStack(spacing: 5) {
+                        if !short { Text(useLabel).font(Theme.prose(11.5, bold: true)) }
+                        Text("⌘⏎").font(Theme.mono(10, weight: .heavy))
+                    }
+                    .foregroundStyle(Theme.text).padding(.horizontal, 10).frame(height: 22).background(Slip(lean: 5).fill(Theme.ink))
                 }
                 .buttonStyle(.plain).focusEffectDisabled().fixedSize()
-                .accessibilityLabel(tip.action == .review ? "Review" : "Use it")
+                .accessibilityLabel(useLabel)
             }
             Button(action: dismiss) {
-                Text("✕").font(Theme.mono(10, weight: .heavy)).foregroundStyle(Theme.text.opacity(0.8))
-                    .frame(width: 18, height: 18).background(Circle().fill(Color.white.opacity(0.12))).contentShape(Circle())
+                Image(systemName: "xmark").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.ink)
+                    .frame(width: 20, height: 22).contentShape(Rectangle())
             }
             .buttonStyle(.plain).focusEffectDisabled().help("Dismiss this tip").accessibilityLabel("Dismiss tip")
+            .padding(.trailing, 8)
         }
-        .padding(.leading, 4).padding(.trailing, 6).frame(height: 30)
-        .background(Capsule().fill(Color(nsColor: NSColor(hex: 0x2A1650))))
-        .overlay(Capsule().strokeBorder(Theme.yellow.opacity(0.8), lineWidth: 1.2))
-        .glow(Theme.yellow, radius: arrived ? 2 : 7)
-        .offset(x: arrived ? 0 : 26).opacity(arrived ? 1 : 0)
-        .onAppear { withAnimation(.spring(duration: 0.4)) { arrived = true } }
+        .frame(height: 32)
+        .sticker(Slip(lean: 8), fill: Theme.text, shadow: Theme.pink, depth: 3)
+        .rotationEffect(.degrees(arrived ? -1 : -6))
+        .offset(x: arrived ? 0 : 30).opacity(arrived ? 1 : 0)
+        .onAppear { withAnimation(.spring(duration: 0.4, bounce: 0.45)) { arrived = true } }
         .contextMenu {
             Button("Don’t Show This Again", action: mute)
             Button("Dismiss", action: dismiss)
@@ -1024,7 +1105,7 @@ struct WeaponOfTheDay: View {
                     Text(weapon.label).font(Theme.mono(12.5, weight: .heavy)).foregroundStyle(Theme.ink)
                         .padding(.horizontal, 6).padding(.vertical, 1.5).background(weapon.weaponClass.color.opacity(0.55))
                 }
-                Text(weapon.useWhen).font(Theme.prose(12.5, italic: true)).foregroundStyle(Theme.ink.opacity(0.85)).lineLimit(1)
+                Text(weapon.useWhen).font(Theme.prose(12, italic: true)).foregroundStyle(Theme.ink.opacity(0.85)).lineLimit(2).minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.leading, 12)
             Spacer(minLength: 10)
@@ -1040,7 +1121,7 @@ struct WeaponOfTheDay: View {
             .onHover { hovering = $0 }
             .padding(.trailing, 26)
         }
-        .frame(height: 58)
+        .frame(height: 62)
         .sticker(Slip(), fill: Theme.text, shadow: Theme.pink, depth: 5)
         .rotationEffect(.degrees(-1.2))
         .animation(.easeOut(duration: 0.1), value: hovering)
