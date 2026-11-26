@@ -106,7 +106,7 @@ final class TripControl: ObservableObject {
 enum TripShader {
     /// How intense each form is, 0...1, for when there is no sound to measure.
     /// Where Space sits in the running order.
-    static let space = 6
+    static let space = TripDirector.space
     static let energy: [Float] = [0.0, 0.13, 0.22, 0.3, 0.38, 0.46, 0.54, 0.62, 0.7, 0.78, 0.86, 0.93, 1.0]
     /// How much of the last frame each form keeps: long trails in the dark and the slow forms,
     /// short ones where the picture is already full.

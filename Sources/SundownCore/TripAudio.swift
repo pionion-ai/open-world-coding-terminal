@@ -143,11 +143,22 @@ public struct TripDirector: Equatable, Sendable {
     /// The same form for this long gets a nudge to a neighbour, for variety.
     public static let restless: TimeInterval = 28
 
+    /// Where two forms sit in the running order. These must match the order in the trip's shader.
+    public static let space = 6
+    public static let torus = 8
+    /// How often each form comes up, against the others. Space gets more
+    /// than twice its share; the torus, kept rare, less than a third.
+    public static let weights: [Double] = (0..<sceneCount).map { $0 == space ? 2.2 : ($0 == torus ? 0.3 : 1) }
+    /// Without sound, the torus is part of only one round in this many.
+    public static let torusEvery = 4
+
     public private(set) var scene: Int
     public var locked = false
     private var changedAt: TimeInterval
     private var holdUntil: TimeInterval = 0
     private var nudgeUp = true
+    /// Rounds of the clock completed, for the torus's turn.
+    private var rounds = 0
 
     public init(scene: Int = 0, at time: TimeInterval = 0) {
         self.scene = min(Self.sceneCount - 1, max(0, scene))
@@ -160,7 +171,21 @@ public struct TripDirector: Equatable, Sendable {
         changedAt = time
     }
 
+    /// The stretch of loudness (0...1) that belongs to a lit form: wider for the forms that come up more.
+    public static func range(of scene: Int) -> ClosedRange<Double> {
+        let total = weights[1...].reduce(0, +)
+        let before = weights[1..<max(1, min(sceneCount, scene))].reduce(0, +)
+        return (before / total)...((before + weights[min(sceneCount - 1, max(1, scene))]) / total)
+    }
+
+    /// The lit form a loudness calls for.
+    public static func form(for loudness: Double) -> Int {
+        let level = min(0.9999, max(0, loudness))
+        return (1..<sceneCount).first { level < range(of: $0).upperBound } ?? sceneCount - 1
+    }
+
     /// The person asks for the next or previous lit form. This overrides a lock, and holds for a while.
+    /// Every form can be reached this way, the rare ones too.
     public mutating func skip(_ step: Int, at time: TimeInterval) {
         let lit = Self.sceneCount - 1
         let from = scene == 0 ? (step > 0 ? 0 : 1) : scene
@@ -168,10 +193,11 @@ public struct TripDirector: Equatable, Sendable {
         holdUntil = time + Self.holdAfterSkip
     }
 
-    /// A new song has its own form (1...7).
+    /// A new song has its own form. A song that would have had the torus gets Space.
     public mutating func songChanged(to scene: Int, at time: TimeInterval) {
         guard !locked, time >= holdUntil else { return }
-        go(min(Self.sceneCount - 1, max(1, scene)), at: time)
+        let form = min(Self.sceneCount - 1, max(1, scene))
+        go(form == Self.torus ? Self.space : form, at: time)
     }
 
     /// Call every frame. `loudness` is 0...1 when the music can be heard, nil when there is no sound
@@ -180,29 +206,37 @@ public struct TripDirector: Equatable, Sendable {
         guard !locked, time >= holdUntil else { return }
         guard let loudness else {
             // No sound to follow: climb through the forms on a clock, then fall back into the dark.
-            if time - changedAt >= Self.clockStep { go((scene + 1) % Self.sceneCount, at: time) }
+            // Each form stays in proportion to its weight, and the torus is skipped on most rounds.
+            guard time - changedAt >= Self.clockStep * max(0.5, Self.weights[scene]) else { return }
+            var next = (scene + 1) % Self.sceneCount
+            if next == Self.torus && rounds % Self.torusEvery != Self.torusEvery - 1 { next = (next + 1) % Self.sceneCount }
+            if next == 0 { rounds += 1 }
+            go(next, at: time)
             return
         }
         if silent {
             go(0, at: time)
             return
         }
-        let lit = Double(Self.sceneCount - 1)
-        let place = min(lit - 0.001, max(0, loudness * lit))      // 0..<7 along the lit forms
-        let wanted = 1 + Int(place)
+        let wanted = Self.form(for: loudness)
         if scene == 0 {
             go(wanted, at: time)                                   // sound is back: leave the dark at once
             return
         }
         let waited = time - changedAt
         // Move only when the loudness is clearly inside another form's range, not hovering on the edge.
-        let centre = Double(scene - 1) + 0.5
-        if wanted != scene, abs(place - centre) > 0.75, waited >= Self.dwell {
+        let own = Self.range(of: scene)
+        let margin = 0.25 / Double(Self.sceneCount - 1)
+        let outside = max(own.lowerBound - loudness, loudness - own.upperBound)
+        if wanted != scene, outside > margin, waited >= Self.dwell {
             go(wanted, at: time)
         } else if waited >= Self.restless {
-            let neighbour = scene + (nudgeUp ? 1 : -1)
+            // Too long on one form: step to a neighbour, passing over the torus.
+            var neighbour = scene + (nudgeUp ? 1 : -1)
+            if neighbour == Self.torus { neighbour += nudgeUp ? 1 : -1 }
             nudgeUp.toggle()
-            go(min(Self.sceneCount - 1, max(1, neighbour == scene ? scene - 1 : neighbour)), at: time)
+            neighbour = min(Self.sceneCount - 1, max(1, neighbour))
+            go(neighbour == scene ? max(1, scene - 1) : neighbour, at: time)
         }
     }
 }
