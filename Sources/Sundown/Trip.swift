@@ -424,6 +424,7 @@ enum TripShader {
             float2 q = spin(p, t * 0.03 + (fall + float(i)) * 0.5236) / size;
             // Each copy fades in as it arrives from the centre and out as it passes by.
             float present = smoothstep(-1.6, -0.9, depth) * smoothstep(2.4, 1.3, depth);
+            if (present < 0.02) continue;                        // a copy too faint to see is not worth its ninety lines
             col += metatronAt(q, size, t) * present;
         }
         // The point everything comes out of.
@@ -444,24 +445,28 @@ enum TripShader {
         float3 ro = centre + outward * (0.16 * sin(t * 0.31)) + up * (0.14 * cos(t * 0.27));
         float2 v = spin(p, 0.35 * sin(t * 0.19));
         float3 rd = normalize(ahead * 0.9 + outward * v.x + up * v.y);
-        float3 col = float3(0.0);
+        // Find the wall first, with a march that only measures distance (a couple of dozen cheap steps),
+        // and work out the pattern once, where the ray lands. Doing the pattern at every step, as the
+        // first version did, cost about ten times as much and made the whole app drag.
         float dist = 0.0;
-        for (int i = 0; i < 46; i++) {
-            float3 pos = ro + rd * dist;
-            float ring = length(pos.xz) - 1.0;
-            float wall = tube - length(float2(ring, pos.y));      // distance to the wall, from inside
-            float around = atan2(pos.z, pos.x);
-            float through = atan2(pos.y, ring);
-            float bands = sin(around * 14.0 - t * 1.4) * sin(through * 6.0 + around * 3.0 + t * 0.7);
-            float ribs = smoothstep(0.75, 1.0, sin(around * 28.0 - t * 2.2));
-            float near = 0.014 / (0.012 + max(wall, 0.0) * 9.0);
-            col += acid(around * 0.32 + through * 0.08 + t * 0.03) * near * (0.18 + 0.6 * smoothstep(0.2, 1.0, bands) + 0.5 * ribs)
-                 * exp(-dist * 0.4);
-            if (wall < 0.004) break;
-            dist += max(wall * 0.7, 0.012);
+        float3 pos = ro;
+        for (int i = 0; i < 26; i++) {
+            pos = ro + rd * dist;
+            float wall = tube - length(float2(length(pos.xz) - 1.0, pos.y));
+            if (wall < 0.003) break;
+            dist += wall * 0.92;
             if (dist > 4.5) break;
         }
-        return col * 0.95;
+        float ring = length(pos.xz) - 1.0;
+        float around = atan2(pos.z, pos.x);
+        float through = atan2(pos.y, ring);
+        float bands = smoothstep(0.2, 1.0, sin(around * 14.0 - t * 1.4) * sin(through * 6.0 + around * 3.0 + t * 0.7));
+        float ribs = smoothstep(0.75, 1.0, sin(around * 28.0 - t * 2.2));
+        float lines = smoothstep(0.9, 1.0, sin(through * 12.0 + t * 0.5));
+        float3 col = acid(around * 0.32 + through * 0.08 + t * 0.03) * (0.1 + 0.75 * bands + 0.6 * ribs + 0.35 * lines);
+        col *= exp(-dist * 0.75);                                  // the far bend sinks into the dark
+        col += dusk(t * 0.04 + around * 0.2) * 0.25 * (1.0 - exp(-dist * 0.35)) * exp(-dist * 0.5);   // a haze in the distance
+        return col * 1.5;
     }
 
     // Space: nothing but stars coming at you. `travel` is how far we have gone and `speed` how fast
@@ -845,7 +850,9 @@ final class TripRenderer: NSObject, MTKViewDelegate {
     /// Makes the two working pictures, at the size being drawn (within reason), cleared to black.
     private func preparePictures(for size: CGSize) -> Bool {
         let longest = max(size.width, size.height)
-        let shrink = longest > 2560 ? 2560 / longest : 1
+        // Drawn no larger than this and stretched to the window: on a Retina display that is under
+        // half the pixels, which matters more than anything else for speed, and the trails hide it.
+        let shrink = longest > 1700 ? 1700 / longest : 1
         let width = max(1, Int(size.width * shrink)), height = max(1, Int(size.height * shrink))
         if pictures.count == 2, pictures[0].width == width, pictures[0].height == height { return true }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: width, height: height, mipmapped: false)
