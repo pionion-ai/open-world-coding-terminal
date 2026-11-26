@@ -93,7 +93,8 @@ final class TripControl: ObservableObject {
     /// Steps waiting to be taken by the renderer: +1 next form, -1 previous.
     var pendingSkips: [Int] = []
 
-    static let names = ["The dark", "Lava", "Flower of life", "Mycelium", "Ripples", "Spiral", "Mandala", "Tunnel", "Fractal", "Flight"]
+    static let names = ["The dark", "Lava", "Flower of life", "Metatron's cube", "Mycelium", "Ripples", "Spiral", "Torus", "Mandala", "Tunnel",
+                        "Fractal", "Flight"]
 
     func skip(_ step: Int) { pendingSkips.append(step) }
     func toggleLock() { locked.toggle() }
@@ -103,10 +104,10 @@ final class TripControl: ObservableObject {
 /// Brightness only ever changes smoothly: there is no strobing.
 enum TripShader {
     /// How intense each form is, 0...1, for when there is no sound to measure.
-    static let energy: [Float] = [0.0, 0.16, 0.27, 0.38, 0.5, 0.6, 0.72, 0.84, 0.93, 1.0]
+    static let energy: [Float] = [0.0, 0.14, 0.24, 0.32, 0.4, 0.5, 0.58, 0.66, 0.75, 0.85, 0.93, 1.0]
     /// How much of the last frame each form keeps: long trails in the dark and the slow forms,
     /// short ones where the picture is already full.
-    static let trail: [Float] = [0.93, 0.82, 0.55, 0.7, 0.75, 0.6, 0.5, 0.35, 0.42, 0.45]
+    static let trail: [Float] = [0.93, 0.82, 0.55, 0.6, 0.7, 0.75, 0.6, 0.55, 0.5, 0.35, 0.42, 0.45]
 
     static let source = """
     #include <metal_stdlib>
@@ -204,7 +205,7 @@ enum TripShader {
             dist += max(d * 0.7, 0.02);
             if (dist > 16.0) break;
         }
-        return col * 0.6;
+        return col * 0.42;
     }
 
     static float mushroom(float2 q) {
@@ -368,12 +369,73 @@ enum TripShader {
         for (int i = 0; i < 46; i++) {
             float3 pos = ro + rd * dist;
             float d = fractalField(pos, sharp, trap);
-            float near = 0.011 / (0.004 + d * 5.0);
+            float near = 0.011 / (0.022 + d * 5.0);     // a floor on the distance keeps close surfaces from burning out to white
             col += acid(trap * 0.9 + pos.z * 0.2 + t * 0.04) * near * exp(-dist * 1.1);
             dist += max(d * 0.85, 0.0025);
             if (dist > 3.2) break;
         }
-        return col * 0.85;
+        return col * 0.55;
+    }
+
+    // Metatron's cube: thirteen circles, and a line from every centre to every other.
+    static float3 metatron(float2 p, float t) {
+        float breathe = 1.0 + 0.05 * sin(t * 0.5);
+        float2 q = spin(p, t * 0.04) * breathe;
+        float R = 0.3;
+        float2 centres[13];
+        centres[0] = float2(0.0);
+        for (int i = 0; i < 6; i++) {
+            float a = 1.0472 * float(i) + 0.5236;
+            centres[1 + i] = R * float2(cos(a), sin(a));
+            centres[7 + i] = 2.0 * R * float2(cos(a), sin(a));
+        }
+        float3 col = float3(0.0);
+        // The lines: the long ones dimmer, so the star in the middle reads first.
+        for (int i = 1; i < 13; i++) {
+            for (int j = 0; j < i; j++) {
+                float len = length(centres[i] - centres[j]);
+                float d = segment(q, centres[i], centres[j]);
+                col += dusk(len * 0.9 + t * 0.04) * 0.0016 / (d + 0.0035) * (1.15 - 0.45 * len);
+            }
+        }
+        // The circles, each lighting in turn.
+        for (int i = 0; i < 13; i++) {
+            float d = abs(length(q - centres[i]) - R * 0.5);
+            float lit = 0.6 + 0.4 * sin(t * 0.9 - float(i) * 0.48);
+            col += acid(float(i) * 0.077 + t * 0.03) * 0.0034 / (d + 0.004) * lit;
+        }
+        // A slow outer ring holds it together.
+        col += dusk(t * 0.05) * 0.003 / (abs(length(q) - 2.5 * R) + 0.004);
+        return col * 0.8;
+    }
+
+    // A torus turning in space, its skin flowing round and through itself.
+    static float3 torus(float2 p, float t) {
+        float3 ro = float3(0.0, 0.0, -3.1);
+        float3 rd = normalize(float3(p, 1.7));
+        float tilt = 0.9 + 0.25 * sin(t * 0.21), turn = t * 0.17;
+        float3 col = float3(0.0);
+        float dist = 0.0;
+        for (int i = 0; i < 44; i++) {
+            float3 pos = ro + rd * dist;
+            // Turn the world, not the torus.
+            pos.yz = spin(pos.yz, tilt);
+            pos.xz = spin(pos.xz, turn);
+            float ring = length(pos.xz) - 1.0;
+            float d = length(float2(ring, pos.y)) - 0.42;
+            // Angle round the ring, and round the tube.
+            float around = atan2(pos.z, pos.x);
+            float through = atan2(pos.y, ring);
+            float flow = sin(around * 6.0 + through * 3.0 - t * 1.6) * sin(through * 8.0 - around * 2.0 + t * 0.9);
+            float skin = smoothstep(0.35, 1.0, flow);
+            float near = 0.012 / (0.012 + abs(d) * 7.0);
+            col += acid(around * 0.16 + through * 0.08 + t * 0.03) * near * (0.25 + 0.75 * skin) * exp(-dist * 0.12);
+            dist += max(abs(d) * 0.75, 0.02);
+            if (dist > 6.0) break;
+        }
+        // The hole in the middle glows faintly: what it turns round.
+        col += dusk(t * 0.04) * 0.012 / (dot(p, p) * 6.0 + 0.05);
+        return col * 0.5;
     }
 
     // Ripples: rings spreading from wandering points and crossing each other, like rain on a pool.
@@ -395,24 +457,27 @@ enum TripShader {
     }
 
     // The running order climbs from silence to full intensity:
-    //   0 the dark  1 lava  2 flower  3 mycelium  4 ripples  5 spiral  6 mandala  7 tunnel  8 fractal  9 flight
+    //   0 the dark  1 lava  2 flower  3 metatron  4 mycelium  5 ripples  6 spiral  7 torus
+    //   8 mandala  9 tunnel  10 fractal  11 flight
     static float3 scene(int index, float2 p, float t) {
         if (index == 0) return worm(p, t);
         if (index == 1) return lava(p, t);
         if (index == 2) return flower(p, t);
-        if (index == 3) return web(p, t);
-        if (index == 4) return ripples(p, t);
-        if (index == 5) return spiral(p, t);
-        if (index == 6) return mandala(p, t);
-        if (index == 7) return tunnel(p, t);
-        if (index == 8) return fractal(p, t);
+        if (index == 3) return metatron(p, t);
+        if (index == 4) return web(p, t);
+        if (index == 5) return ripples(p, t);
+        if (index == 6) return spiral(p, t);
+        if (index == 7) return torus(p, t);
+        if (index == 8) return mandala(p, t);
+        if (index == 9) return tunnel(p, t);
+        if (index == 10) return fractal(p, t);
         return flight(p, t);
     }
 
     // The form laid over each one when things are intense enough. Never one of the costly 3D ones.
     static int partnerOf(int index) {
-        const int table[10] = { 0, 2, 1, 4, 3, 3, 5, 6, 6, 4 };
-        return table[clamp(index, 0, 9)];
+        const int table[12] = { 0, 2, 1, 2, 5, 4, 4, 3, 6, 8, 3, 5 };
+        return table[clamp(index, 0, 11)];
     }
 
     static float band(Uniforms u, int i) {
@@ -492,7 +557,7 @@ enum TripShader {
         // And round it: bass at the top, treble at the bottom, the same on both sides.
         float react = u.e.w * lit;
         float r0 = length(p0);
-        bool deep = (cut > 0.5 ? coming : showing) >= 7 || (cut > 0.5 ? coming : showing) == 5;
+        bool deep = (cut > 0.5 ? coming : showing) >= 9 || (cut > 0.5 ? coming : showing) == 6;
         float along = clamp(r0 / 1.15, 0.0, 1.0);
         float ringLevel = spectrumAt(u, deep ? 1.0 - along : along);
         float sideLevel = spectrumAt(u, abs(atan2(p0.x, p0.y)) / 3.14159);
@@ -508,7 +573,9 @@ enum TripShader {
         if (cut > 0.0) col = mix(col, scene(coming, p, t), cut);
 
         // Forms mix as it builds: a second one, folded and turning the other way, laid over the first.
-        float blend = smoothstep(0.5, 0.95, energy) * 0.55 * lit;
+        // The 3D forms fill the picture by themselves, so they take less of a second one.
+        bool full = (cut > 0.5 ? coming : showing) >= 10 || (cut > 0.5 ? coming : showing) == 7;
+        float blend = smoothstep(0.5, 0.95, energy) * (full ? 0.25 : 0.55) * lit;
         if (blend > 0.01) {
             float2 q = fold(spin(p, -t * 0.08), 6.0) * 1.25;
             col += scene(partnerOf(cut > 0.5 ? coming : showing), q, t * 0.8 + 11.0) * blend;
@@ -517,7 +584,7 @@ enum TripShader {
         // smoothed level, so it swells and fades; it does not flash.
         col *= mix(1.0, 0.5 + 1.05 * ringLevel, react * 0.8);
         // Treble puts a fine shimmer on whatever is already bright.
-        col *= 1.0 + treble * 0.5 * lit * (0.5 + 0.5 * sin(dot(p, float2(43.0, 57.0)) + t * 7.0));
+        col *= 1.0 + treble * 0.2 * lit * (0.5 + 0.5 * sin(dot(p, float2(43.0, 57.0)) + t * 7.0));   // kept faint: stronger, it reads as stripes
         col += spectrumRing(u, p0, t) * u.d.w * lit;
 
         col *= mix(1.0, u.b.w * (0.45 + 0.75 * energy), lit);

@@ -260,7 +260,7 @@ public enum TripLink {
     }
 
     /// The scenes a song can open on. The trip has one more, the dark, which no song is given.
-    public static let sceneCount = 9
+    public static let sceneCount = 11
 
     /// The same song always gets the same look. Uses its own hash, because Swift's changes every launch.
     public static func signature(title: String, artist: String?) -> Signature {

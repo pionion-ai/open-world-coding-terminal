@@ -73,33 +73,33 @@ final class TripAudioTests: XCTestCase {
         for second in stride(from: 0.0, through: 11.9, by: 0.5) { director.update(at: second, loudness: nil, silent: false) }
         XCTAssertEqual(director.scene, 0)
         var seen = [0]
-        for second in stride(from: 12.0, through: 124, by: 0.5) {
+        for second in stride(from: 12.0, through: 148, by: 0.5) {
             director.update(at: second, loudness: nil, silent: false)
             if director.scene != seen.last { seen.append(director.scene) }
         }
-        XCTAssertEqual(seen, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0], "from the dark to the peak, then the dark again")
+        XCTAssertEqual(seen, Array(0..<TripDirector.sceneCount) + [0], "from the dark to the peak, then the dark again")
     }
 
     func testLoudnessPicksTheFormAfterADwell() {
         var director = TripDirector()
         director.update(at: 0.1, loudness: 0.2, silent: false)
-        XCTAssertEqual(director.scene, 2, "sound heard: out of the dark at once")
+        XCTAssertEqual(director.scene, 3, "sound heard: out of the dark at once")
         director.update(at: 3, loudness: 0.95, silent: false)
-        XCTAssertEqual(director.scene, 2, "a drop three seconds in has to wait out the dwell")
+        XCTAssertEqual(director.scene, 3, "a drop three seconds in has to wait out the dwell")
         director.update(at: 7.2, loudness: 0.95, silent: false)
-        XCTAssertEqual(director.scene, 9, "then it jumps straight to the peak")
+        XCTAssertEqual(director.scene, TripDirector.sceneCount - 1, "then it jumps straight to the peak")
         director.update(at: 15, loudness: 0.05, silent: false)
         XCTAssertEqual(director.scene, 1, "and a quiet passage brings it down")
     }
 
     func testHoveringOnAnEdgeDoesNotFlipFlop() {
         var director = TripDirector()
-        director.update(at: 0, loudness: 0.5, silent: false)        // half way along the nine lit forms: form 5
-        XCTAssertEqual(director.scene, 5)
+        director.update(at: 0, loudness: 0.5, silent: false)        // half way along the eleven lit forms: form 6
+        XCTAssertEqual(director.scene, 6)
         for second in stride(from: 8.0, to: 20, by: 0.5) {
-            director.update(at: second, loudness: second.truncatingRemainder(dividingBy: 1) == 0 ? 0.56 : 0.58, silent: false)
+            director.update(at: second, loudness: second.truncatingRemainder(dividingBy: 1) == 0 ? 0.55 : 0.56, silent: false)
         }
-        XCTAssertEqual(director.scene, 5, "just over the edge into form 6 is not enough to move")
+        XCTAssertEqual(director.scene, 6, "just over the edge into form 7 is not enough to move")
     }
 
     func testSilenceIsTheDarkAndSoundBringsItBack() {
@@ -108,16 +108,16 @@ final class TripAudioTests: XCTestCase {
         director.update(at: 1, loudness: 0, silent: true)
         XCTAssertEqual(director.scene, 0, "no waiting to fall into the dark")
         director.update(at: 1.5, loudness: 0.4, silent: false)
-        XCTAssertEqual(director.scene, 4)
+        XCTAssertEqual(director.scene, 5)
     }
 
     func testSkipAndLock() {
         var director = TripDirector()
         director.update(at: 0, loudness: 0.5, silent: false)
         director.skip(1, at: 1)
-        XCTAssertEqual(director.scene, 6)
+        XCTAssertEqual(director.scene, 7)
         director.update(at: 10, loudness: 0.05, silent: false)
-        XCTAssertEqual(director.scene, 6, "a skip holds against the music for a while")
+        XCTAssertEqual(director.scene, 7, "a skip holds against the music for a while")
         director.update(at: 22, loudness: 0.05, silent: false)
         XCTAssertEqual(director.scene, 1, "then the music takes over again")
         director.locked = true
@@ -126,7 +126,7 @@ final class TripAudioTests: XCTestCase {
         director.update(at: 62, loudness: 0, silent: true)
         XCTAssertEqual(director.scene, 1, "locked: nothing moves it")
         director.skip(-1, at: 63)
-        XCTAssertEqual(director.scene, 9, "except the person: back from the first lit form wraps to the last")
+        XCTAssertEqual(director.scene, TripDirector.sceneCount - 1, "except the person: back from the first lit form wraps to the last")
         director.skip(1, at: 64)
         XCTAssertEqual(director.scene, 1, "skipping never lands on the dark")
     }
@@ -135,7 +135,7 @@ final class TripAudioTests: XCTestCase {
         var director = TripDirector()
         director.update(at: 0, loudness: 0.5, silent: false)
         for second in stride(from: 1.0, through: 29, by: 1) { director.update(at: second, loudness: 0.5, silent: false) }
-        XCTAssertEqual(director.scene, 6, "the same loudness for half a minute still gets a change of form")
+        XCTAssertEqual(director.scene, 7, "the same loudness for half a minute still gets a change of form")
         var other = TripDirector()
         other.update(at: 0, loudness: 0.5, silent: false)
         other.songChanged(to: 6, at: 2)
