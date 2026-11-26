@@ -11,6 +11,14 @@ extension Prefs {
     }
 }
 
+extension Prefs {
+    /// Whether the Trip may listen to the Mac's sound: nil until the person has been asked.
+    static var tripFollowsSound: Bool? {
+        get { UserDefaults.standard.object(forKey: "tripFollowsSound") as? Bool }
+        set { UserDefaults.standard.set(newValue, forKey: "tripFollowsSound") }
+    }
+}
+
 /// One run of the trip visualiser.
 struct TripSession: Equatable {
     var start: Date
@@ -578,9 +586,11 @@ private struct TripCanvas: NSViewRepresentable {
     func makeCoordinator() -> TripRenderer? {
         let renderer = TripRenderer()
         renderer?.control = control
-        // Listening starts with the trip and stops with it; macOS asks permission the first time.
-        let tap = AudioTap()
-        if tap.start() { renderer?.audio = tap }
+        // Listening happens only if the person said yes to it, starts with the trip and stops with it.
+        if Prefs.tripFollowsSound == true {
+            let tap = AudioTap()
+            if tap.start() { renderer?.audio = tap }
+        }
         return renderer
     }
 
@@ -652,7 +662,8 @@ struct TripView: View {
                 if radio.isPlaying, let song = radio.now.line {
                     Text("♪ \(song)").font(Theme.prose(11, bold: true)).foregroundStyle(Theme.yellow.opacity(0.85)).lineLimit(1)
                 }
-                Text((control.listening ? "Moving with the sound." : "On its own clock: no sound heard.")
+                Text((control.listening ? "Moving with the sound: measured live, nothing recorded."
+                      : Prefs.tripFollowsSound == true ? "On its own clock: no sound heard yet." : "On its own clock: sound is off (View menu).")
                      + "   ← → change form   L lock   H hide this   any other key ends" + (working ? "; so does Claude finishing" : ""))
                     .font(Theme.prose(10.5, italic: true)).foregroundStyle(Theme.text.opacity(0.5)).lineLimit(1).minimumScaleFactor(0.7)
             }

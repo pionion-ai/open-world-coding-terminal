@@ -298,6 +298,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             add(menu, "Loadout…", #selector(SessionWindowController.toggleLoadout(_:)), "p")
             add(menu, "Show or Hide Intel", #selector(SessionWindowController.toggleIntel(_:)), "i")
             add(menu, "Trip", #selector(SessionWindowController.toggleTrip(_:)), "m", modifiers: [.command, .shift])
+            add(menu, "Trip Follows the Sound", #selector(SessionWindowController.toggleTripSound(_:)))
             add(menu, "Phone Calls From Helpers", #selector(SessionWindowController.togglePhoneCalls(_:)))
             add(menu, "Show or Hide HUD", #selector(SessionWindowController.toggleHUD(_:)), "u", modifiers: [.command, .shift])
             add(menu, "Compact Bottom Strip", #selector(SessionWindowController.toggleBandSize(_:)), "b", modifiers: [.command, .shift])
@@ -344,6 +345,8 @@ extension SessionWindowController: NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(togglePhoneCalls(_:)) {
             menuItem.state = Prefs.phoneEnabled ? .on : .off
+        } else if menuItem.action == #selector(toggleTripSound(_:)) {
+            menuItem.state = Prefs.tripFollowsSound == true ? .on : .off
         } else if menuItem.action == #selector(toggleBandSize(_:)) {
             menuItem.state = Prefs.compactBand ? .on : .off
         }

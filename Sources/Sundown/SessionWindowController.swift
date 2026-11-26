@@ -1035,12 +1035,14 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         if !Prefs.tripWarned || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             let alert = NSAlert()
             alert.messageText = "Start the trip?"
-            alert.informativeText = "It fills the window with intense, fast-moving colour patterns. There is no strobing, but people who are sensitive to motion or to flashing patterns should skip it.\n\nTo move with your music, macOS will ask whether Token Heist may listen to this Mac's sound. The sound is measured as it plays and never recorded or kept. If you decline, the trip still runs, on its own clock."
+            alert.informativeText = "It fills the window with intense, fast-moving colour patterns. There is no strobing, but people who are sensitive to motion or to flashing patterns should skip it."
             alert.addButton(withTitle: "Start")
             alert.addButton(withTitle: "Cancel")
             guard alert.runModal() == .alertFirstButtonReturn else { return }
             Prefs.tripWarned = true
         }
+        // Asked once, in the app's own words, before macOS shows its "record audio" prompt.
+        if Prefs.tripFollowsSound == nil { Prefs.tripFollowsSound = Self.askAboutSound() }
         dismissBanner()
         model.wheel = nil
         model.menu = nil
@@ -1049,6 +1051,40 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         tripTimer?.invalidate()
         model.tripControl = TripControl()
         model.trip = TripSession(start: Date())
+    }
+
+    /// Explains why the Trip wants to hear the Mac's sound and what happens to it. Returns the answer.
+    static func askAboutSound() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Let the Trip move with your music?"
+        alert.informativeText = """
+        To follow the music, the Trip has to hear what your Mac is playing. If you say yes, macOS will ask you next, \
+        and it calls this “recording system audio”. That name is broader than what happens here.
+
+        What the app does with the sound:
+        •  Measures how loud it is, and how much bass and treble it has, about ninety times a second.
+        •  Uses those numbers to choose the form on screen and to move it.
+
+        What it never does:
+        •  Record, save or send any audio. The sound is measured and gone.
+        •  Listen when the Trip is not on screen.
+
+        Without this the Trip still works, changing on its own clock. You can switch it any time in View ▸ Trip Follows the Sound.
+        """
+        alert.addButton(withTitle: "Follow the Sound")
+        alert.addButton(withTitle: "Run Without Sound")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    /// View menu: turn the Trip's listening on or off. Turning it on explains it first.
+    @objc func toggleTripSound(_ sender: Any?) {
+        if Prefs.tripFollowsSound == true {
+            Prefs.tripFollowsSound = false
+        } else {
+            Prefs.tripFollowsSound = Self.askAboutSound()
+        }
+        // A running trip picks the change up the next time it starts.
+        if model.trip != nil { endTrip() }
     }
 
     /// Fades the trip out, then removes it and hands the keyboard back to the terminal.

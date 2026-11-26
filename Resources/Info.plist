@@ -18,7 +18,7 @@
     <key>NSDownloadsFolderUsageDescription</key><string>Commands you and Claude Code run in this terminal may read and change files in your Downloads folder.</string>
     <key>NSHumanReadableCopyright</key><string>© 2026 Pionion. Not affiliated with Anthropic, Spotify or Apple.</string>
     <key>NSMicrophoneUsageDescription</key><string>Claude Code's voice mode records your speech when you hold Space to dictate.</string>
-    <key>NSAudioCaptureUsageDescription</key><string>The Trip moves with whatever this Mac is playing. The sound is measured as it plays and never recorded.</string>
+    <key>NSAudioCaptureUsageDescription</key><string>Token Heist's Trip visualiser moves with your music. It only measures loudness, bass and treble while the Trip is on screen. No audio is recorded, saved or sent anywhere.</string>
     <key>NSAppleEventsUsageDescription</key><string>The radio controls playback in Spotify or Apple Music.</string>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>CFBundleDocumentTypes</key>
