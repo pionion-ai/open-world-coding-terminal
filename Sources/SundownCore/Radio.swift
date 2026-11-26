@@ -47,11 +47,30 @@ public struct NowPlaying: Equatable, Sendable {
     public var state: State
     public var track: String?
     public var artist: String?
+    /// Seconds into the track when it was read, and the track's length, when the player gives them.
+    public var position: Double?
+    public var duration: Double?
 
-    public init(state: State, track: String? = nil, artist: String? = nil) {
+    public init(state: State, track: String? = nil, artist: String? = nil, position: Double? = nil, duration: Double? = nil) {
         self.state = state
         self.track = track
         self.artist = artist
+        self.position = position
+        self.duration = duration
+    }
+
+    /// Where the track is `elapsed` seconds after it was read: it moves on only while playing,
+    /// and never past the end.
+    public func position(after elapsed: TimeInterval) -> Double? {
+        guard let position, let duration, duration > 0 else { return nil }
+        return min(duration, max(0, position + (state == .playing ? max(0, elapsed) : 0)))
+    }
+
+    /// "1:42", or "1:02:03" for anything an hour or longer.
+    public static func clock(_ seconds: Double) -> String {
+        let total = max(0, Int(seconds.rounded(.down)))
+        return total >= 3600 ? String(format: "%d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
+                             : String(format: "%d:%02d", total / 60, total % 60)
     }
 
     /// "Track — Artist", or nil when nothing is loaded.
@@ -67,7 +86,10 @@ public struct NowPlaying: Equatable, Sendable {
         guard let state = lines.first.flatMap(State.init(rawValue:)) else { return NowPlaying(state: .off) }
         guard state == .playing || state == .paused else { return NowPlaying(state: state) }
         func field(_ index: Int) -> String? { lines.count > index && !lines[index].isEmpty ? lines[index] : nil }
-        return NowPlaying(state: state, track: field(1), artist: field(2))
+        // AppleScript writes numbers the way the Mac's region does, so a decimal comma is possible.
+        func seconds(_ index: Int) -> Double? { field(index).flatMap { Double($0.replacingOccurrences(of: ",", with: ".")) } }
+        let duration = seconds(4).flatMap { $0 > 0 ? $0 : nil }
+        return NowPlaying(state: state, track: field(1), artist: field(2), position: duration == nil ? nil : seconds(3), duration: duration)
     }
 }
 
@@ -97,9 +119,14 @@ public enum RadioScript {
                 return "stopped"
             end if
             try
-                return t & linefeed & (name of current track) & linefeed & (artist of current track)
+                set n to (name of current track) & linefeed & (artist of current track)
             on error
                 return t
+            end try
+            try
+                return t & linefeed & n & linefeed & (player position) & linefeed & \(player == .spotify ? "((duration of current track) / 1000)" : "(duration of current track)")
+            on error
+                return t & linefeed & n
             end try
         """))
         else
@@ -126,6 +153,11 @@ public enum RadioScript {
             set player position to p
             \(resume ? "play" : "")
         """)
+    }
+
+    /// Jumps to a point in the track, in seconds from its start.
+    public static func seek(to seconds: Double, on player: RadioPlayer) -> String {
+        tell(player, "set player position to \(String(format: "%.1f", max(0, seconds)))")
     }
 
     public static func play(_ station: RadioStation, on player: RadioPlayer) -> String {
@@ -172,6 +204,13 @@ public enum Scratch {
     /// Clockwise turns go forward in the track.
     public static func seconds(forTurn radians: Double) -> Double {
         radians / (2 * .pi) * secondsPerTurn
+    }
+
+    /// The timeline ring: one full turn is the whole song. Where a turn from `start` lands,
+    /// kept inside the track and a moment short of its end so it does not skip to the next one.
+    public static func seek(from start: Double, turn radians: Double, duration: Double) -> Double {
+        guard duration > 0 else { return 0 }
+        return min(max(0, duration - 2), max(0, start + radians / (2 * .pi) * duration))
     }
 }
 

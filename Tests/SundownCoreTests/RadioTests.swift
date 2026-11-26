@@ -10,6 +10,34 @@ final class RadioTests: XCTestCase {
         XCTAssertEqual(Scratch.angle(x: 10, y: 20, centreX: 10, centreY: 10), .pi / 2, accuracy: 1e-9, "straight down on screen")
     }
 
+    func testNowPlayingCarriesPositionAndLength() {
+        let now = NowPlaying.parse("playing\nOpus\nEric Prydz\n62.5\n545.0\n")
+        XCTAssertEqual(now, NowPlaying(state: .playing, track: "Opus", artist: "Eric Prydz", position: 62.5, duration: 545))
+        XCTAssertEqual(NowPlaying.parse("paused\nOpus\nEric Prydz\n62,5\n545,0").position, 62.5, "a decimal comma is read too")
+        XCTAssertNil(NowPlaying.parse("playing\nOpus\nEric Prydz\n10\n0").position, "no length, no timeline")
+        XCTAssertNil(NowPlaying.parse("playing\nOpus\nEric Prydz").duration)
+    }
+
+    func testPositionMovesOnOnlyWhilePlaying() {
+        let playing = NowPlaying(state: .playing, track: "A", position: 60, duration: 200)
+        XCTAssertEqual(playing.position(after: 10), 70)
+        XCTAssertEqual(playing.position(after: 500), 200, "never past the end")
+        XCTAssertEqual(NowPlaying(state: .paused, track: "A", position: 60, duration: 200).position(after: 10), 60)
+        XCTAssertNil(NowPlaying(state: .playing, track: "A").position(after: 10))
+        XCTAssertEqual(NowPlaying.clock(102.9), "1:42")
+        XCTAssertEqual(NowPlaying.clock(3723), "1:02:03")
+    }
+
+    func testOneTurnOfTheTimelineRingIsTheWholeSong() {
+        XCTAssertEqual(Scratch.seek(from: 0, turn: .pi, duration: 240), 120, accuracy: 1e-9)
+        XCTAssertEqual(Scratch.seek(from: 200, turn: -.pi / 2, duration: 240), 140, accuracy: 1e-9, "anticlockwise rewinds")
+        XCTAssertEqual(Scratch.seek(from: 10, turn: -.pi, duration: 240), 0, "not before the start")
+        XCTAssertEqual(Scratch.seek(from: 200, turn: .pi, duration: 240), 238, "and not into the next track")
+        XCTAssertTrue(RadioScript.seek(to: 102.34, on: .spotify).contains("set player position to 102.3"))
+        XCTAssertTrue(RadioScript.status(.spotify).contains("(duration of current track) / 1000"), "Spotify gives milliseconds")
+        XCTAssertFalse(RadioScript.status(.music).contains("/ 1000"))
+    }
+
     func testScratchTurnsBecomeSeconds() {
         XCTAssertEqual(Scratch.seconds(forTurn: 2 * .pi), 6, accuracy: 1e-9)
         XCTAssertEqual(Scratch.seconds(forTurn: -.pi), -3, accuracy: 1e-9, "anticlockwise goes back")

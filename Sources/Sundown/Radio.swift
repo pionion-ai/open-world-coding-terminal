@@ -8,7 +8,11 @@ final class RadioModel: ObservableObject {
     static let shared = RadioModel()
 
     @Published private(set) var player: RadioPlayer
-    @Published private(set) var now = NowPlaying(state: .off)
+    @Published private(set) var now = NowPlaying(state: .off) {
+        didSet { nowAt = Date() }
+    }
+    /// When `now` was read, so the track's position can be counted forward between readings.
+    private(set) var nowAt = Date()
     @Published private(set) var stations: [RadioStation] = []
     @Published var selected = 0
     @Published private(set) var message: String?
@@ -67,6 +71,22 @@ final class RadioModel: ObservableObject {
     func transport(_ action: RadioScript.Transport) {
         guard requireInstalled() else { return }
         run(RadioScript.transport(action, on: player)) { [weak self] _ in self?.refresh() }
+    }
+
+    // MARK: Timeline
+
+    /// Where the track is right now, counted forward from the last reading.
+    func position(at date: Date = Date()) -> Double? {
+        now.position(after: date.timeIntervalSince(nowAt))
+    }
+
+    /// Fast-forward or rewind to a point in the track.
+    func seek(to seconds: Double) {
+        guard requireInstalled(), now.duration != nil else { return }
+        flash("JUMPED TO \(NowPlaying.clock(seconds))")
+        // Show the new place at once; the next reading from the player confirms it.
+        now.position = seconds
+        run(RadioScript.seek(to: seconds, on: player)) { [weak self] _ in self?.refresh() }
     }
 
     // MARK: Scratch
@@ -435,6 +455,10 @@ struct RadioView: View {
     @State private var scratchLast: (angle: Double, at: Date)?
     @State private var scratching = false
     @State private var scratchSound = ScratchSound()
+    // Dragging the outer ring: how far it has been turned, and where the track was when it started.
+    @State private var seekTurn = 0.0
+    @State private var seekLast: Double?
+    @State private var seekFrom: Double?
 
     private let inner: CGFloat = 104
     private let outer: CGFloat = 188
@@ -485,12 +509,21 @@ struct RadioView: View {
                         .foregroundStyle(radio.message == nil ? Theme.text.opacity(0.85) : Theme.orange)
                         .lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 20)
                 }
+                if let duration = radio.now.duration {
+                    // The clock: where the track is, or where a drag of the ring would land.
+                    TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                        let at = seekFrom.map { Scratch.seek(from: $0, turn: seekTurn, duration: duration) } ?? radio.position(at: context.date) ?? 0
+                        Text("\(NowPlaying.clock(at)) / \(NowPlaying.clock(duration))")
+                            .font(Theme.mono(seekFrom == nil ? 11 : 15, weight: .heavy))
+                            .foregroundStyle(seekFrom == nil ? Theme.text.opacity(0.85) : Theme.yellow)
+                    }
+                }
                 if room < 250, let stats, stats.linesAdded + stats.toolCalls > 0 {
                     Text("On this track: \(Soundtrack.compact(stats.linesAdded)) lines written, \(formatCost(stats.costUSD)) spent, \(stats.toolCalls) tool calls")
                         .font(Theme.prose(12, bold: true)).foregroundStyle(Theme.yellow).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 ZStack {
-                    TunerScale(radius: outer + 24).rotationEffect(.degrees(turn * 0.5))
+                    timeline
                     if stations.isEmpty {
                         Circle().strokeBorder(Theme.violet.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [6, 6]))
                             .frame(width: outer * 2, height: outer * 2)
@@ -542,7 +575,7 @@ struct RadioView: View {
                     }
                     BandButton(title: radio.lineVisible ? "HIDE TOP LINE" : "SHOW TOP LINE", color: Theme.teal) { radio.lineVisible.toggle() }
                 }
-                Text("←→ DIAL     ⏎ TUNE IN     SPACE PLAY/PAUSE     N NEXT     P PREVIOUS     DRAG THE RECORD TO SCRATCH     ESC CLOSE")
+                Text("←→ DIAL     ⏎ TUNE IN     SPACE PLAY/PAUSE     N NEXT     P PREVIOUS     DRAG THE RING TO SEEK, THE RECORD TO SCRATCH     ESC CLOSE")
                     .font(Theme.mono(9.5, weight: .bold)).tracking(1).foregroundStyle(Theme.text.opacity(0.6))
                     .lineLimit(1).minimumScaleFactor(0.6)
             }
@@ -600,6 +633,59 @@ struct RadioView: View {
                 .offset(x: cos(radians) * middle, y: sin(radians) * middle)
         }
         .animation(.spring(duration: 0.25), value: selected)
+    }
+
+    /// The outer ring is the song: it turns once per track under the needle, the played part is
+    /// lit, and dragging it round fast-forwards or rewinds.
+    private var timeline: some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+            let duration = radio.now.duration
+            let live = radio.position(at: context.date)
+            // While dragging, show where the track would land; otherwise where it is.
+            let shown = seekFrom.flatMap { from in duration.map { Scratch.seek(from: from, turn: seekTurn, duration: $0) } } ?? live
+            let progress = duration.flatMap { length in shown.map { $0 / length } } ?? 0
+            ZStack {
+                TunerScale(radius: outer + 24).rotationEffect(.degrees(duration == nil ? turn * 0.5 : progress * 360))
+                if duration != nil {
+                    // The played part runs clockwise from the needle to the mark where the song began.
+                    Circle().trim(from: 0, to: max(0.002, progress))
+                        .stroke(Theme.pink, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                        .frame(width: (outer + 30) * 2, height: (outer + 30) * 2).rotationEffect(.degrees(-90))
+                    Circle().fill(Theme.yellow).frame(width: 9, height: 9).offset(y: -(outer + 30))
+                        .rotationEffect(.degrees(progress * 360))
+                    // Only the band where the ticks are takes the drag; the stations inside stay clickable.
+                    Circle().fill(Color.white.opacity(0.001))
+                        .frame(width: size, height: size)
+                        .contentShape(RingBand(inner: outer + 9, outer: outer + 34), eoFill: true)
+                        .gesture(seekGesture)
+                        .help("Drag the ring round to fast-forward or rewind. One full turn is the whole song.")
+                        .accessibilityLabel("Track timeline. Drag to seek.")
+                }
+            }
+        }
+    }
+
+    private var seekGesture: some Gesture {
+        DragGesture(minimumDistance: 3)
+            .onChanged { drag in
+                let angle = Scratch.angle(x: drag.location.x, y: drag.location.y, centreX: size / 2, centreY: size / 2)
+                guard let last = seekLast else {
+                    seekLast = angle
+                    seekTurn = 0
+                    seekFrom = radio.position()
+                    return
+                }
+                seekTurn += Scratch.turn(from: last, to: angle)
+                seekLast = angle
+            }
+            .onEnded { _ in
+                if let from = seekFrom, let duration = radio.now.duration, abs(seekTurn) > 0.01 {
+                    radio.seek(to: Scratch.seek(from: from, turn: seekTurn, duration: duration))
+                }
+                seekLast = nil
+                seekFrom = nil
+                seekTurn = 0
+            }
     }
 
     /// Dragging round the record's centre turns it, makes the scratch noise and, on release, moves the track.
@@ -691,6 +777,19 @@ private struct Sunburst: View {
 }
 
 /// The tuner's outer scale of tick marks.
+/// The band between two circles, for hit-testing the ring alone.
+private struct RingBand: Shape {
+    var inner: CGFloat
+    var outer: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let centre = CGPoint(x: rect.midX, y: rect.midY)
+        var path = Path(ellipseIn: CGRect(x: centre.x - outer, y: centre.y - outer, width: outer * 2, height: outer * 2))
+        path.addEllipse(in: CGRect(x: centre.x - inner, y: centre.y - inner, width: inner * 2, height: inner * 2))
+        return path
+    }
+}
+
 private struct TunerScale: View {
     var radius: CGFloat
     var body: some View {

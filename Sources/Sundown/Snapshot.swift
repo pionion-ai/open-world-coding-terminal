@@ -132,7 +132,7 @@ enum Snapshot {
         }
         RadioModel.shared.loadPreview(
             stations: ["Night Drive", "Coast FM", "Deep Focus", "Synth Tide", "Lo-fi Pier", "Salsa Sur"].map { RadioStation(name: $0, target: $0) },
-            now: NowPlaying(state: .playing, track: "Neon Causeway", artist: "The Tidewaters"))
+            now: NowPlaying(state: .playing, track: "Neon Causeway", artist: "The Tidewaters", position: 102, duration: 238))
         let lineWas = RadioModel.shared.lineVisible
         RadioModel.shared.lineVisible = true
         showRadioLine = true
