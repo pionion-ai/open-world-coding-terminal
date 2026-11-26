@@ -93,7 +93,7 @@ final class TripControl: ObservableObject {
     /// Steps waiting to be taken by the renderer: +1 next form, -1 previous.
     var pendingSkips: [Int] = []
 
-    static let names = ["The dark", "Lava", "Flower of life", "Metatron's cube", "Mycelium", "Ripples", "Spiral", "Torus", "Mandala", "Tunnel",
+    static let names = ["The dark", "Lava", "Flower of life", "Into Metatron's cube", "Mycelium", "Ripples", "Spiral", "Inside the torus", "Mandala", "Tunnel",
                         "Fractal", "Flight"]
 
     func skip(_ step: Int) { pendingSkips.append(step) }
@@ -107,7 +107,7 @@ enum TripShader {
     static let energy: [Float] = [0.0, 0.14, 0.24, 0.32, 0.4, 0.5, 0.58, 0.66, 0.75, 0.85, 0.93, 1.0]
     /// How much of the last frame each form keeps: long trails in the dark and the slow forms,
     /// short ones where the picture is already full.
-    static let trail: [Float] = [0.93, 0.82, 0.55, 0.6, 0.7, 0.75, 0.6, 0.3, 0.5, 0.35, 0.42, 0.45]
+    static let trail: [Float] = [0.93, 0.82, 0.55, 0.45, 0.7, 0.75, 0.6, 0.4, 0.5, 0.35, 0.42, 0.45]
 
     static let source = """
     #include <metal_stdlib>
@@ -378,9 +378,8 @@ enum TripShader {
     }
 
     // Metatron's cube: thirteen circles, and a line from every centre to every other.
-    static float3 metatron(float2 p, float t) {
-        float breathe = 1.0 + 0.05 * sin(t * 0.5);
-        float2 q = spin(p, t * 0.04) * breathe;
+    // `size` is how large this copy is drawn, so its lines keep the same weight on screen at any size.
+    static float3 metatronAt(float2 q, float size, float t) {
         float R = 0.3;
         float2 centres[13];
         centres[0] = float2(0.0);
@@ -394,48 +393,70 @@ enum TripShader {
         for (int i = 1; i < 13; i++) {
             for (int j = 0; j < i; j++) {
                 float len = length(centres[i] - centres[j]);
-                float d = segment(q, centres[i], centres[j]);
+                float d = segment(q, centres[i], centres[j]) * size;
                 col += dusk(len * 0.9 + t * 0.04) * 0.0016 / (d + 0.0035) * (1.15 - 0.45 * len);
             }
         }
         // The circles, each lighting in turn.
         for (int i = 0; i < 13; i++) {
-            float d = abs(length(q - centres[i]) - R * 0.5);
+            float d = abs(length(q - centres[i]) - R * 0.5) * size;
             float lit = 0.6 + 0.4 * sin(t * 0.9 - float(i) * 0.48);
             col += acid(float(i) * 0.077 + t * 0.03) * 0.0034 / (d + 0.004) * lit;
         }
-        // A slow outer ring holds it together.
-        col += dusk(t * 0.05) * 0.003 / (abs(length(q) - 2.5 * R) + 0.004);
-        return col * 0.8;
+        return col;
     }
 
-    // A torus turning in space, its skin flowing round and through itself.
+    // A dive into Metatron's cube: inside each one is another, a third the size and turned a twelfth
+    // of a circle, and the fall through them never ends. Each copy grows from a point at the centre
+    // until its lines sweep past the edges of the picture.
+    static float3 metatron(float2 p, float t) {
+        float ratio = 3.4;
+        float fall = fract(t * 0.085);
+        float3 col = float3(0.0);
+        for (int i = 0; i < 4; i++) {
+            float depth = fall + float(i) - 1.6;                 // -1.6 small and far ... 2.4 huge and passing
+            float size = pow(ratio, depth);
+            float2 q = spin(p, t * 0.03 + (fall + float(i)) * 0.5236) / size;
+            // Each copy fades in as it arrives from the centre and out as it passes by.
+            float present = smoothstep(-1.6, -0.9, depth) * smoothstep(2.4, 1.3, depth);
+            col += metatronAt(q, size, t) * present;
+        }
+        // The point everything comes out of.
+        col += dusk(t * 0.05) * 0.006 / (dot(p, p) * 9.0 + 0.03);
+        return col * 0.75;
+    }
+
+    // Inside a torus: a flight along the hollow of the ring, a tunnel that curves away for ever,
+    // its wall flowing round and along itself.
     static float3 torus(float2 p, float t) {
-        float3 ro = float3(0.0, 0.0, -3.1);
-        float3 rd = normalize(float3(p, 1.7));
-        float tilt = 0.9 + 0.25 * sin(t * 0.21), turn = t * 0.17;
+        float tube = 0.5;
+        float along = t * 0.22;                                   // where we are round the ring
+        // The camera rides the centre line of the tube, weaving a little, and looks ahead along it.
+        float3 centre = float3(cos(along), 0.0, sin(along));
+        float3 ahead = float3(-sin(along), 0.0, cos(along));
+        float3 outward = float3(cos(along), 0.0, sin(along));
+        float3 up = float3(0.0, 1.0, 0.0);
+        float3 ro = centre + outward * (0.16 * sin(t * 0.31)) + up * (0.14 * cos(t * 0.27));
+        float2 v = spin(p, 0.35 * sin(t * 0.19));
+        float3 rd = normalize(ahead * 0.9 + outward * v.x + up * v.y);
         float3 col = float3(0.0);
         float dist = 0.0;
-        for (int i = 0; i < 44; i++) {
+        for (int i = 0; i < 46; i++) {
             float3 pos = ro + rd * dist;
-            // Turn the world, not the torus.
-            pos.yz = spin(pos.yz, tilt);
-            pos.xz = spin(pos.xz, turn);
             float ring = length(pos.xz) - 1.0;
-            float d = length(float2(ring, pos.y)) - 0.42;
-            // Angle round the ring, and round the tube.
+            float wall = tube - length(float2(ring, pos.y));      // distance to the wall, from inside
             float around = atan2(pos.z, pos.x);
             float through = atan2(pos.y, ring);
-            float flow = sin(around * 6.0 + through * 3.0 - t * 1.6) * sin(through * 8.0 - around * 2.0 + t * 0.9);
-            float skin = smoothstep(0.35, 1.0, flow);
-            float near = 0.012 / (0.008 + abs(d) * 11.0);     // a tighter glow, so the skin reads as a surface
-            col += acid(around * 0.16 + through * 0.08 + t * 0.03) * near * (0.2 + 0.8 * skin) * exp(-dist * 0.12);
-            dist += max(abs(d) * 0.75, 0.02);
-            if (dist > 6.0) break;
+            float bands = sin(around * 14.0 - t * 1.4) * sin(through * 6.0 + around * 3.0 + t * 0.7);
+            float ribs = smoothstep(0.75, 1.0, sin(around * 28.0 - t * 2.2));
+            float near = 0.014 / (0.012 + max(wall, 0.0) * 9.0);
+            col += acid(around * 0.32 + through * 0.08 + t * 0.03) * near * (0.18 + 0.6 * smoothstep(0.2, 1.0, bands) + 0.5 * ribs)
+                 * exp(-dist * 0.4);
+            if (wall < 0.004) break;
+            dist += max(wall * 0.7, 0.012);
+            if (dist > 4.5) break;
         }
-        // The hole in the middle glows faintly: what it turns round.
-        col += dusk(t * 0.04) * 0.012 / (dot(p, p) * 6.0 + 0.05);
-        return col * 0.62;
+        return col * 0.95;
     }
 
     // Ripples: rings spreading from wandering points and crossing each other, like rain on a pool.
@@ -560,7 +581,8 @@ enum TripShader {
         // And round it: bass at the top, treble at the bottom, the same on both sides.
         float react = u.e.w * lit;
         float r0 = length(p0);
-        bool deep = (cut > 0.5 ? coming : showing) >= 9 || (cut > 0.5 ? coming : showing) == 6;
+        int form = cut > 0.5 ? coming : showing;
+        bool deep = form >= 9 || form == 6 || form == 7 || form == 3;
         float along = clamp(r0 / 1.15, 0.0, 1.0);
         float ringLevel = spectrumAt(u, deep ? 1.0 - along : along);
         float sideLevel = spectrumAt(u, abs(atan2(p0.x, p0.y)) / 3.14159);
@@ -577,7 +599,7 @@ enum TripShader {
 
         // Forms mix as it builds: a second one, folded and turning the other way, laid over the first.
         // The 3D forms fill the picture by themselves, so they take less of a second one.
-        bool full = (cut > 0.5 ? coming : showing) >= 10 || (cut > 0.5 ? coming : showing) == 7;
+        bool full = form >= 10 || form == 7;
         float blend = smoothstep(0.5, 0.95, energy) * (full ? 0.25 : 0.55) * lit;
         if (blend > 0.01) {
             float2 q = fold(spin(p, -t * 0.08), 6.0) * 1.25;

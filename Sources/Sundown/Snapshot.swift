@@ -297,10 +297,14 @@ enum Snapshot {
                 }
             }
             // A squarer window, like a session window that is taller than it is wide-screen.
-            if let image = trip.still(TripRenderer.Frame(time: 83, showing: 7, coming: 7, energy: 0.5, trail: TripShader.trail[7]),
-                                      size: CGSize(width: 843, height: 709)),
-               let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
-                try? png.write(to: folder.appendingPathComponent("trip-torus-squarer.png"))
+            for (form, name) in [(7, "torus"), (3, "metatron")] {
+                for (moment, time) in [("a", Float(83)), ("b", Float(87.5))] {
+                    if let image = trip.still(TripRenderer.Frame(time: time, showing: form, coming: form, energy: 0.5, trail: TripShader.trail[form]),
+                                              size: CGSize(width: 843, height: 709)),
+                       let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                        try? png.write(to: folder.appendingPathComponent("trip-\(name)-squarer-\(moment).png"))
+                    }
+                }
             }
             let look = TripLink.signature(title: "Neon Causeway", artist: "The Tidewaters")
             write(TripRenderer.Frame(time: 60, showing: 5, coming: 8, cut: 0.5, energy: 0.7, hue: Float(look.hue), saturation: Float(look.saturation),
