@@ -235,27 +235,29 @@ enum Snapshot {
 
         // The trip is drawn on the GPU, so its stills come straight from the renderer.
         if let trip = TripRenderer() {
-            for (index, name) in ["worm", "flower", "web", "flamingos", "spiral", "mandala", "tunnel", "flight"].enumerated() {
-                let time = (Float(index) + 0.5) * TripShader.sceneSeconds
-                if let image = trip.still(time: time, size: CGSize(width: 1240, height: 760)), let tiff = image.tiffRepresentation,
-                   let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
-                    let url = folder.appendingPathComponent("trip-\(name).png")
-                    try? png.write(to: url)
-                    print(url.path)
-                }
+            func write(_ frame: TripRenderer.Frame, _ name: String) {
+                guard let image = trip.still(frame, size: CGSize(width: 1240, height: 760)), let tiff = image.tiffRepresentation,
+                      let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return }
+                let url = folder.appendingPathComponent("trip-\(name).png")
+                try? png.write(to: url)
+                print(url.path)
             }
-            // The same scene as two different songs would colour it, and mid-cut to another scene.
-            for (name, title) in [("song-a", "Neon Causeway"), ("song-b", "Opus")] {
-                let look = TripLink.signature(title: title, artist: nil)
-                let link = TripRenderer.Link(hue: Float(look.hue), saturation: Float(look.saturation), level: 0.9, pulse: 1,
-                                             cutTo: Float(look.scene), cut: name == "song-b" ? 0.5 : 0)
-                if let image = trip.still(time: TripShader.sceneSeconds * 5.5, size: CGSize(width: 1240, height: 760), link: link),
-                   let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
-                    let url = folder.appendingPathComponent("trip-\(name).png")
-                    try? png.write(to: url)
-                    print(url.path)
+            // A made-up spectrum: strong bass falling away to the treble.
+            let bands = (0..<SpectrumAnalyzer.bandCount).map { Float(0.95 - 0.045 * Double($0) + 0.18 * sin(Double($0) * 1.9)) }
+            for (index, name) in ["dark", "flower", "web", "ripples", "spiral", "mandala", "tunnel", "flight"].enumerated() {
+                var frame = TripRenderer.Frame(time: 20 + Float(index) * 9, showing: index, coming: index, energy: TripShader.energy[index])
+                // The louder forms are shown as the music would drive them.
+                if index >= 3 {
+                    frame.bass = 0.7
+                    frame.treble = 0.5
+                    frame.bands = bands
+                    frame.spectrum = 0.85
                 }
+                write(frame, name)
             }
+            let look = TripLink.signature(title: "Neon Causeway", artist: "The Tidewaters")
+            write(TripRenderer.Frame(time: 60, showing: 3, coming: 5, cut: 0.5, energy: 0.7, hue: Float(look.hue), saturation: Float(look.saturation),
+                                     bass: 0.5, treble: 0.4, bands: bands, spectrum: 0.85), "cut-with-song-colours")
         } else {
             print("could not render the trip: no Metal device, or the shader failed to compile")
         }

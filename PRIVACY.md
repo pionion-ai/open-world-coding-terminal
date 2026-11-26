@@ -25,8 +25,12 @@ changed by this app.
   held in memory only and discarded when the line is sent.
 - **Names and descriptions of your own commands**, from `.claude/commands`
   and `.claude/skills` in the project and your home folder, to list them.
-- **What is playing** in Spotify or Apple Music (track and artist), only
-  after you open the radio.
+- **What is playing** in Spotify or Apple Music (track, artist and position),
+  only after you open the radio.
+- **The sound your Mac is playing**, only while the Trip visualiser is on
+  screen and only if you allow it. The app measures its loudness and
+  frequency bands as it plays, to move the picture. No audio is recorded,
+  saved or sent anywhere, and listening stops when the Trip ends.
 
 ## What it keeps on your Mac
 
@@ -47,6 +51,9 @@ the folder and the preferences to remove everything; nothing else is stored.
 
 - **Microphone:** used by Claude Code's own voice mode. The app itself
   records nothing.
+- **System audio recording:** used by the Trip to follow the music. That is
+  macOS's name for the permission; the app analyses the sound and keeps none
+  of it. Decline and the Trip runs on its own clock.
 - **Automation (Spotify, Music):** used by the radio to play, pause, skip,
   seek and read the current track.
 - **Desktop, Documents, Downloads:** needed by any terminal that runs

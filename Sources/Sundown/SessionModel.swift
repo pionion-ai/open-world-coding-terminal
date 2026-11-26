@@ -23,6 +23,8 @@ final class SessionModel: ObservableObject {
     var overlayOpen: Bool { menu != nil || wheel != nil || radioOpen || stash != nil || trip != nil }
     /// The trip visualiser, when it is running over this window.
     @Published var trip: TripSession?
+    /// Skip and lock for the running trip.
+    var tripControl = TripControl()
     @Published var wipeout: Wipeout?
     @Published var gameOver: GameOverStats?
     /// Whether the user wants the intel sidebar; it still hides in narrow windows.

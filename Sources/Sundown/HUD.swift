@@ -441,7 +441,7 @@ struct OverlayView: View {
                 RadioView(close: { model.radioOpen = false }).transition(.opacity)
             }
             if let trip = model.trip {
-                TripView(session: trip, job: model.state.job, working: model.state.phase == .working, end: endTrip)
+                TripView(session: trip, control: model.tripControl, job: model.state.job, working: model.state.phase == .working, end: endTrip)
                     .transition(.opacity)
             }
             if gate.owner == ObjectIdentifier(model) {

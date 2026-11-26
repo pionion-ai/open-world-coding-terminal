@@ -695,10 +695,16 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
 
     /// Keys go to the open menu instead of the terminal. Returns true when the key was used.
     func handleMenuKey(_ event: NSEvent) -> Bool {
-        // Any key ends the trip, and is not passed on: it was pressed at a picture, not at Claude.
+        // Keys during the trip go to the trip, never on to Claude: arrows and Space change the
+        // form, L locks it, and anything else ends it.
         if model.trip != nil {
             if event.modifierFlags.contains(.command) { return false }
-            endTrip()
+            switch event.keyCode {
+            case 124, 125, 49: model.tripControl.skip(1)        // right, down, space
+            case 123, 126: model.tripControl.skip(-1)           // left, up
+            case 37: model.tripControl.toggleLock()             // L
+            default: endTrip()
+            }
             return true
         }
         let isReturn = event.keyCode == 36 || event.keyCode == 76
@@ -1028,7 +1034,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         if !Prefs.tripWarned || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             let alert = NSAlert()
             alert.messageText = "Start the trip?"
-            alert.informativeText = "It fills the window with intense, fast-moving colour patterns. There is no strobing, but people who are sensitive to motion or to flashing patterns should skip it. Any key ends it."
+            alert.informativeText = "It fills the window with intense, fast-moving colour patterns. There is no strobing, but people who are sensitive to motion or to flashing patterns should skip it.\n\nTo move with your music, macOS will ask whether Token Heist may listen to this Mac's sound. The sound is measured as it plays and never recorded or kept. If you decline, the trip still runs, on its own clock."
             alert.addButton(withTitle: "Start")
             alert.addButton(withTitle: "Cancel")
             guard alert.runModal() == .alertFirstButtonReturn else { return }
@@ -1040,6 +1046,7 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         model.stash = nil
         model.radioOpen = false
         tripTimer?.invalidate()
+        model.tripControl = TripControl()
         model.trip = TripSession(start: Date())
     }
 

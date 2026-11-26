@@ -20,25 +20,37 @@ struct TripSession: Equatable {
     static let fadeOut: TimeInterval = 1.1
 }
 
+/// The handful of things a person can do to a running trip, and what it shows back.
+final class TripControl: ObservableObject {
+    /// The form on screen, for the label.
+    @Published var scene = 0
+    @Published var locked = false
+    /// True once the app can hear the music; false while it runs on its own clock.
+    @Published var listening = false
+    /// Steps waiting to be taken by the renderer: +1 next form, -1 previous.
+    var pendingSkips: [Int] = []
+
+    static let names = ["The dark", "Flower of life", "Mycelium", "Ripples", "Spiral", "Mandala", "Tunnel", "Flight"]
+
+    func skip(_ step: Int) { pendingSkips.append(step) }
+    func toggleLock() { locked.toggle() }
+}
+
 /// The visuals, as one full-screen fragment shader compiled when first used.
-/// Four scenes cross-fade: a kaleidoscope tunnel, a neon fractal mandala, a flight through a
-/// 3D lattice, and a flower of life round a glowing mushroom. Brightness only ever changes
-/// smoothly: there is no strobing.
+/// Brightness only ever changes smoothly: there is no strobing.
 enum TripShader {
-    static let sceneSeconds: Float = 12
-    /// Scenes in the running order: 0 is the worm in the dark, 7 the flight.
-    static let sceneCount = 8
-    /// How intense each scene is, 0...1. Must match `energyOf` in the shader.
+    /// How intense each form is, 0...1, for when there is no sound to measure.
     static let energy: [Float] = [0.0, 0.24, 0.38, 0.52, 0.64, 0.78, 0.92, 1.0]
 
     static let source = """
     #include <metal_stdlib>
     using namespace metal;
 
-    // a: time, fade, pulse, scene offset   b: width, height, warp, gain
-    // c: hue turn, saturation, scene being cut to, how far that cut has gone
-    // d: hush (0...1: the music is paused, so only the worm is left)
-    struct Uniforms { float4 a; float4 b; float4 c; float4 d; };
+    // a: time, fade, beat swell, energy          b: width, height, warp, gain
+    // c: hue turn, saturation, form shown, form being cut to
+    // d: how far the cut has gone, bass, treble, how strongly to draw the spectrum
+    // s0...s3: sixteen frequency bands, low to high
+    struct Uniforms { float4 a; float4 b; float4 c; float4 d; float4 s0; float4 s1; float4 s2; float4 s3; };
     struct Raster { float4 position [[position]]; float2 uv; };
 
     vertex Raster trip_vertex(uint vid [[vertex_id]]) {
@@ -242,108 +254,92 @@ enum TripShader {
         return col;
     }
 
-    // One flamingo, standing on one leg, facing right. Negative inside.
-    static float flamingo(float2 q) {
-        float2 b = spin(q, -0.25) / float2(0.17, 0.105);
-        float d = (length(b) - 1.0) * 0.105;                                         // body
-        d = min(d, (length((q - float2(-0.17, 0.035)) / float2(0.07, 0.035)) - 1.0) * 0.035);   // tail
-        d = min(d, segment(q, float2(0.11, 0.05), float2(0.2, 0.14)) - 0.024);       // the S of the neck
-        d = min(d, segment(q, float2(0.2, 0.14), float2(0.155, 0.25)) - 0.021);
-        d = min(d, segment(q, float2(0.155, 0.25), float2(0.2, 0.335)) - 0.02);
-        d = min(d, length(q - float2(0.215, 0.35)) - 0.042);                         // head
-        d = min(d, segment(q, float2(0.245, 0.35), float2(0.3, 0.325)) - 0.017);     // beak, bent down
-        d = min(d, segment(q, float2(0.3, 0.325), float2(0.305, 0.295)) - 0.012);
-        d = min(d, segment(q, float2(0.0, -0.09), float2(0.005, -0.36)) - 0.008);    // standing leg
-        d = min(d, segment(q, float2(-0.04, -0.09), float2(0.055, -0.2)) - 0.008);   // tucked leg
-        d = min(d, segment(q, float2(0.055, -0.2), float2(-0.03, -0.215)) - 0.008);
-        return d;
+    // Ripples: rings spreading from wandering points and crossing each other, like rain on a pool.
+    static float3 ripples(float2 p, float t) {
+        float v = 0.0;
+        float2 lean = float2(0.0);
+        for (int i = 0; i < 4; i++) {
+            float fi = float(i);
+            float2 c = 0.62 * float2(sin(t * 0.21 + fi * 1.7), cos(t * 0.17 + fi * 2.3));
+            float d = length(p - c);
+            float w = sin(d * 21.0 - t * 2.3 + fi) / (1.0 + d * 2.2);
+            v += w;
+            lean += normalize(p - c + 0.0001) * w;
+        }
+        float crest = smoothstep(0.15, 1.1, v);
+        float3 col = acid(v * 0.16 + length(lean) * 0.12 + t * 0.03) * (0.12 + 0.88 * crest);
+        col += dusk(t * 0.05 + v * 0.2) * 0.05 / (abs(v) + 0.07);     // a bright line where the waves cancel
+        return col * 0.8;
     }
 
-    static float3 flamingoLight(float2 q, float3 tint) {
-        float d = flamingo(q);
-        float3 col = tint * smoothstep(0.006, -0.006, d) * 0.85;
-        col += float3(1.0, 0.92, 0.85) * 0.0035 / (abs(d) + 0.004);
-        // Sunglasses.
-        float shades = segment(q, float2(0.2, 0.36), float2(0.255, 0.358)) - 0.014;
-        col *= smoothstep(-0.004, 0.004, shades);
-        return col;
-    }
-
-    // The crew, dancing in a ring round the boss.
-    static float3 flamingos(float2 p, float t) {
-        float r = length(p);
-        float3 col = acid(r * 0.5 - t * 0.1) * 0.07 * (0.5 + 0.5 * sin(r * 16.0 - t * 2.4));
-        float3 pink = float3(1.0, 0.24, 0.62);
-        float bob = 0.03 * sin(t * 4.2);
-        col += flamingoLight(p * 1.2 + float2(0.03, 0.02 - bob), pink);
-        float2 rp = spin(p, t * 0.22);
-        float seg = 6.28318 / 8.0;
-        float k = floor(atan2(rp.y, rp.x) / seg + 0.5);
-        float2 local = spin(rp, -k * seg) - float2(0.74, 0.0);
-        float2 q = float2(-local.y, local.x) * 2.0;                    // heads point outward
-        q.x *= fmod(k + 8.0, 2.0) < 1.0 ? 1.0 : -1.0;                  // every other one mirrored
-        q.y -= 0.05 * sin(t * 4.2 + k * 1.3);
-        col += flamingoLight(q, mix(pink, float3(0.15, 0.9, 0.82), 0.5 + 0.5 * sin(k * 2.4 + t * 0.6)));
-        return col;
-    }
-
-    // The running order climbs from silence to full intensity, then falls back into the dark.
-    //   0 worm   1 flower   2 web   3 flamingos   4 spiral   5 mandala   6 tunnel   7 flight
+    // The running order climbs from silence to full intensity:
+    //   0 the dark   1 flower   2 mycelium   3 ripples   4 spiral   5 mandala   6 tunnel   7 flight
     static float3 scene(int index, float2 p, float t) {
         if (index == 0) return worm(p, t);
         if (index == 1) return flower(p, t);
         if (index == 2) return web(p, t);
-        if (index == 3) return flamingos(p, t);
+        if (index == 3) return ripples(p, t);
         if (index == 4) return spiral(p, t);
         if (index == 5) return mandala(p, t);
         if (index == 6) return tunnel(p, t);
         return flight(p, t);
     }
 
-    static float energyOf(int index) {
-        const float table[8] = { 0.0, 0.24, 0.38, 0.52, 0.64, 0.78, 0.92, 1.0 };
+    // The form laid over each one when things are intense enough. Never the costly flight.
+    static int partnerOf(int index) {
+        const int table[8] = { 0, 2, 3, 1, 2, 4, 5, 3 };
         return table[index & 7];
     }
 
-    // The form laid over each scene once things are intense enough. Never the costly flight.
-    static int partnerOf(int index) {
-        const int table[8] = { 0, 2, 1, 1, 2, 3, 5, 3 };
-        return table[index & 7];
+    static float band(Uniforms u, int i) {
+        float4 v = i < 4 ? u.s0 : (i < 8 ? u.s1 : (i < 12 ? u.s2 : u.s3));
+        return v[i & 3];
+    }
+
+    // The sound itself, drawn as a ring of bars: bass at the top, treble at the bottom, mirrored left and right.
+    static float3 spectrumRing(Uniforms u, float2 p, float t) {
+        float r = length(p);
+        float a = abs(atan2(p.x, p.y)) / 3.14159;               // 0 at the top, 1 at the bottom
+        float slot = a * 16.0;
+        int i = min(15, int(slot));
+        float v = band(u, i);
+        float inSlot = smoothstep(0.34, 0.2, abs(fract(slot) - 0.5));     // slim bars with air between them
+        float inner = 0.84, outer = inner + 0.012 + v * 0.15;
+        float bar = smoothstep(inner - 0.006, inner, r) * smoothstep(outer + 0.006, outer, r);
+        return acid(float(i) / 16.0 + t * 0.04) * bar * inSlot * (0.35 + 0.65 * v);
     }
 
     fragment float4 trip_fragment(Raster in [[stage_in]], constant Uniforms &u [[buffer(0)]]) {
         float t = u.a.x;
+        float energy = u.a.w;
+        float bass = u.d.y, treble = u.d.z;
         float2 res = u.b.xy;
         float2 p0 = (in.uv * 2.0 - 1.0) * float2(res.x / res.y, 1.0);
 
-        float phase = t / \(sceneSeconds) + u.a.w;
-        int index = int(fmod(floor(phase), 8.0));
-        int next = (index + 1) % 8;
-        float f = fract(phase);
-        float cross = smoothstep(0.8, 1.0, f);
-        float energy = mix(energyOf(index), energyOf(next), cross);
+        int showing = int(u.c.z), coming = int(u.c.w);
+        float cut = smoothstep(0.0, 1.0, u.d.x);
         // How much of the picture is the worm in the dark: it keeps its yellow and its stillness.
-        float dark = (index == 0 ? 1.0 - cross : 0.0) + (next == 0 ? cross : 0.0);
-        dark = max(dark, u.d.x);
+        float dark = (showing == 0 ? 1.0 - cut : 0.0) + (coming == 0 ? cut : 0.0);
+        float lit = 1.0 - dark;
 
-        float2 p = p0 * (1.0 - 0.02 * u.a.z * energy);                 // a swell in size on the beat, never in brightness
-        p += u.b.z * (0.25 + energy) * float2(sin(p.y * 3.7 + t * 0.9), cos(p.x * 3.1 - t * 0.7));   // everything breathes
+        // The beat and the bass move the picture's size, never its brightness.
+        float2 p = p0 * (1.0 - (0.022 * u.a.z + 0.05 * bass) * (0.3 + energy) * lit);
+        p += u.b.z * (0.25 + energy + bass * 0.9) * lit * float2(sin(p.y * 3.7 + t * 0.9), cos(p.x * 3.1 - t * 0.7));
 
-        float3 col = scene(index, p, t);
-        if (cross > 0.0) col = mix(col, scene(next, p, t), cross);
+        float3 col = scene(showing, p, t);
+        if (cut > 0.0) col = mix(col, scene(coming, p, t), cut);
 
         // Forms mix as it builds: a second one, folded and turning the other way, laid over the first.
-        float blend = smoothstep(0.45, 0.95, energy) * 0.6 * (1.0 - dark);
+        float blend = smoothstep(0.5, 0.95, energy) * 0.55 * lit;
         if (blend > 0.01) {
             float2 q = fold(spin(p, -t * 0.08), 6.0) * 1.25;
-            col += scene(partnerOf(index), q, t * 0.8 + 11.0) * blend;
+            col += scene(partnerOf(cut > 0.5 ? coming : showing), q, t * 0.8 + 11.0) * blend;
         }
-        // A new song cuts to its own scene.
-        if (u.c.w > 0.0) col = mix(col, scene(int(u.c.z), p, t), smoothstep(0.0, 1.0, u.c.w));
-        // Music paused: everything falls away and only the worm is left.
-        if (u.d.x > 0.0) col = mix(col, worm(p0, t), u.d.x);
+        // Treble puts a fine shimmer on whatever is already bright.
+        col *= 1.0 + treble * 0.5 * lit * (0.5 + 0.5 * sin(dot(p, float2(43.0, 57.0)) + t * 7.0));
+        col += spectrumRing(u, p0, t) * u.d.w * lit;
 
-        col *= mix(1.0, u.b.w * (0.45 + 0.75 * energy), 1.0 - dark);
+        col *= mix(1.0, u.b.w * (0.45 + 0.75 * energy), lit);
         float3 turned = turnHue(col, u.c.x);
         float grey = dot(max(turned, 0.0), float3(0.299, 0.587, 0.114));
         turned = max(mix(float3(grey), turned, u.c.y), 0.0);
@@ -358,43 +354,52 @@ enum TripShader {
     """
 }
 
-/// Draws the trip with Metal, on screen or into a still image.
+/// Draws the trip with Metal, on screen or into a still image, and decides what it shows:
+/// which form, how intense, in which colours, moving to what.
 final class TripRenderer: NSObject, MTKViewDelegate {
     private struct Uniforms {
         var a: SIMD4<Float>
         var b: SIMD4<Float>
         var c: SIMD4<Float>
         var d: SIMD4<Float>
+        var s0: SIMD4<Float>
+        var s1: SIMD4<Float>
+        var s2: SIMD4<Float>
+        var s3: SIMD4<Float>
     }
 
-    /// What the picture takes from the music at one moment.
-    struct Link {
+    /// Everything one frame is drawn from.
+    struct Frame {
+        var time: Float = 0
+        var showing = 1
+        var coming = 1
+        var cut: Float = 0
+        var energy: Float = 0.5
         var hue: Float = 0
         var saturation: Float = 1
-        /// 0...1 through the song.
         var level: Float = 0.5
-        /// 0...1, how strongly it swells on the beat.
-        var pulse: Float = 1
-        var cutTo: Float = 0
-        var cut: Float = 0
-        /// 0...1: music paused, the picture falls to the worm in the dark.
-        var hush: Float = 0
+        var swell: Float = 0
+        var bass: Float = 0
+        var treble: Float = 0
+        var bands = [Float](repeating: 0, count: SpectrumAnalyzer.bandCount)
+        var spectrum: Float = 0
     }
-
-    // The link to the music, eased frame by frame so nothing ever jumps.
-    private var link = Link()
-    private var song: String?
-    private var clock: Float = 0
-    private var lastFrame: Date?
-    private var cutStarted: Date?
-    static let cutSeconds: TimeInterval = 2.4
 
     let device: MTLDevice
     private let queue: MTLCommandQueue
     private let pipeline: MTLRenderPipelineState
     var session = TripSession(start: Date())
-    /// Which scene to open on (0...3); the others follow in turn.
-    var firstScene: Float = 0
+    var control: TripControl?
+    var audio: AudioTap?
+
+    private var frame = Frame(showing: 0, coming: 0)
+    private var director = TripDirector()
+    private var cutStarted: Date?
+    private var lastFrame: Date?
+    private var song: String?
+    private var beatsSeen = 0
+    private var swell: Float = 0
+    static let cutSeconds: TimeInterval = 2.0
 
     init?(device: MTLDevice? = MTLCreateSystemDefaultDevice()) {
         guard let device, let queue = device.makeCommandQueue() else { return nil }
@@ -422,15 +427,13 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         return Float(max(0, fade))
     }
 
-    private func encode(into pass: MTLRenderPassDescriptor, buffer: MTLCommandBuffer, time: Float, fade: Float, size: CGSize,
-                        link: Link = Link()) {
-        // 140 beats a minute, the usual psytrance tempo: a soft swell on each beat, while music plays.
-        let beat = time * 140 / 60
-        let pulse = powf(1 - (beat - floorf(beat)), 3) * link.pulse * (0.7 + 0.6 * link.level)
-        var uniforms = Uniforms(a: SIMD4(time, fade, pulse, firstScene),
-                                b: SIMD4(Float(size.width), Float(size.height), 0.014 + 0.02 * link.level, 0.82 + 0.3 * link.level),
-                                c: SIMD4(link.hue, link.saturation, link.cutTo, link.cut),
-                                d: SIMD4(link.hush, 0, 0, 0))
+    private func encode(into pass: MTLRenderPassDescriptor, buffer: MTLCommandBuffer, frame: Frame, fade: Float, size: CGSize) {
+        func four(_ from: Int) -> SIMD4<Float> { SIMD4(frame.bands[from], frame.bands[from + 1], frame.bands[from + 2], frame.bands[from + 3]) }
+        var uniforms = Uniforms(a: SIMD4(frame.time, fade, frame.swell, frame.energy),
+                                b: SIMD4(Float(size.width), Float(size.height), 0.014 + 0.02 * frame.level, 0.82 + 0.3 * frame.level),
+                                c: SIMD4(frame.hue, frame.saturation, Float(frame.showing), Float(frame.coming)),
+                                d: SIMD4(frame.cut, frame.bass, frame.treble, frame.spectrum),
+                                s0: four(0), s1: four(4), s2: four(8), s3: four(12))
         guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
@@ -444,64 +447,104 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         guard let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
               let buffer = queue.makeCommandBuffer() else { return }
         let now = Date()
-        follow(RadioModel.shared, at: now)
-        encode(into: pass, buffer: buffer, time: clock, fade: Self.fade(session, at: now), size: view.drawableSize, link: link)
+        direct(at: now)
+        encode(into: pass, buffer: buffer, frame: frame, fade: Self.fade(session, at: now), size: view.drawableSize)
         buffer.present(drawable)
         buffer.commit()
     }
 
-    /// Reads what the radio knows and eases the picture toward it: the song's colours and scene,
-    /// how far through it is, and whether it is playing.
-    private func follow(_ radio: RadioModel, at now: Date) {
+    /// Works out this frame: listens, follows the radio, lets the director choose the form,
+    /// and eases every value so nothing jumps.
+    private func direct(at now: Date) {
         let dt = Float(min(0.1, lastFrame.map { now.timeIntervalSince($0) } ?? 0))
         lastFrame = now
-        let playing = radio.now
+        let since = now.timeIntervalSince(session.start)
         let ease = min(1, dt * 1.2)
+        let radio = RadioModel.shared
+        let playing = radio.now
+        let heard = audio?.levels
+        // Trust the sound once any has been heard. Until then (no permission, or nothing playing)
+        // the forms run on a clock.
+        let listening = heard?.heard == true
+        let silent = listening && (heard?.silentFor ?? 0) > 2.5
 
-        // The picture's own clock runs a little faster as the song goes on.
-        let level = Float(TripLink.level(position: radio.position(at: now), duration: playing.duration))
-        link.level += (level - link.level) * ease
-        // It also runs faster the more intense the current scene is: slow in the dark, quick at the peak.
-        let phase = clock / TripShader.sceneSeconds + firstScene
-        let scene = Int(phase.rounded(.down)) % TripShader.sceneCount
-        let energy = TripShader.energy[(scene + TripShader.sceneCount) % TripShader.sceneCount]
-        clock += dt * (0.8 + 0.4 * link.level) * (0.6 + 0.55 * energy)
-        let pulses = TripLink.pulses(playing.state)
-        link.pulse += ((pulses ? 1 : 0) - link.pulse) * ease
-        link.hush += ((pulses ? 0 : 1) - link.hush) * min(1, dt * 0.7)
+        // The person's own choices come first.
+        if let control {
+            director.locked = control.locked
+            for step in control.pendingSkips { director.skip(step, at: since) }
+            control.pendingSkips.removeAll()
+        }
 
+        // A new song: its colours ease in, and it cuts to its own form.
         let key = playing.track.map { Soundtrack.key(title: $0, artist: playing.artist) }
         if let title = playing.track, let key {
             let look = TripLink.signature(title: title, artist: playing.artist)
-            link.hue += Float(TripLink.hueStep(from: Double(link.hue), to: look.hue)) * ease * 0.6
-            link.hue -= floorf(link.hue)
-            link.saturation += (Float(look.saturation) - link.saturation) * ease
-            if key != song {
-                if song == nil && clock < 1 {
-                    // The song already playing when the trip starts: open on its scene and colours at once.
-                    firstScene = Float(look.scene + 1)
-                    link.hue = Float(look.hue)
-                    link.saturation = Float(look.saturation)
-                } else if cutStarted == nil {
-                    link.cutTo = Float(look.scene + 1)   // never cut to the dark: scene 0 is the worm
-                    cutStarted = now
-                }
-                song = key
+            if song == nil {
+                frame.hue = Float(look.hue)
+                frame.saturation = Float(look.saturation)
+            } else {
+                frame.hue += Float(TripLink.hueStep(from: Double(frame.hue), to: look.hue)) * ease * 0.6
+                frame.hue -= floorf(frame.hue)
+                frame.saturation += (Float(look.saturation) - frame.saturation) * ease
+                if key != song { director.songChanged(to: look.scene + 1, at: since) }
             }
+            song = key
         }
-        // A cut in progress: once it is complete, the running order is moved so that scene is simply "now".
+
+        director.update(at: since, loudness: listening ? Double(heard?.loudness ?? 0) : nil, silent: silent)
+
+        // Move to the director's form with a cross-fade.
         if let started = cutStarted {
-            link.cut = Float(min(1, now.timeIntervalSince(started) / Self.cutSeconds))
-            if link.cut >= 1 {
-                firstScene = link.cutTo - clock / TripShader.sceneSeconds
-                link.cut = 0
+            frame.cut = Float(min(1, now.timeIntervalSince(started) / Self.cutSeconds))
+            if frame.cut >= 1 {
+                frame.showing = frame.coming
+                frame.cut = 0
                 cutStarted = nil
             }
+        } else if director.scene != frame.showing {
+            frame.coming = director.scene
+            cutStarted = now
+        }
+
+        // How far through the song, for a slow build over its length.
+        let level = Float(TripLink.level(position: radio.position(at: now), duration: playing.duration))
+        frame.level += (level - frame.level) * ease
+
+        if listening, let heard {
+            // The music is in charge: loudness is the energy, bass and treble move the picture.
+            frame.energy += (max(0.12, heard.volume) - frame.energy) * min(1, dt * 3)
+            frame.bass += (heard.bass - frame.bass) * min(1, dt * 14)
+            frame.treble += (heard.treble - frame.treble) * min(1, dt * 10)
+            frame.bands = heard.bands
+            frame.spectrum += ((silent ? 0 : 0.6) - frame.spectrum) * ease
+            if heard.beats != beatsSeen {
+                beatsSeen = heard.beats
+                swell = 1
+            }
+            swell *= powf(0.004, dt)       // each beat's swell is gone in a quarter of a second
+            frame.swell = swell
+        } else {
+            // No sound to go by: each form has its own intensity, and a steady 140 beats a minute while music plays.
+            let target = TripShader.energy[cutStarted == nil ? frame.showing : frame.coming]
+            frame.energy += (target - frame.energy) * ease
+            frame.bass *= 1 - ease
+            frame.treble *= 1 - ease
+            frame.spectrum *= 1 - ease
+            let beat = frame.time * 140 / 60
+            frame.swell = TripLink.pulses(playing.state) ? powf(1 - (beat - floorf(beat)), 3) * (0.7 + 0.6 * frame.level) : 0
+        }
+        // The picture's own clock: slow in the quiet, quick when it is loud.
+        frame.time += dt * (0.8 + 0.4 * frame.level) * (0.55 + 0.65 * frame.energy)
+
+        if let control {
+            let shown = cutStarted == nil ? frame.showing : frame.coming
+            if control.scene != shown { control.scene = shown }
+            if control.listening != listening { control.listening = listening }
         }
     }
 
     /// One frame as an image, for checking the look without a window.
-    func still(time: Float, size: CGSize, link: Link = Link()) -> NSImage? {
+    func still(_ frame: Frame, size: CGSize) -> NSImage? {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: Int(size.width), height: Int(size.height), mipmapped: false)
         descriptor.usage = [.renderTarget]
         descriptor.storageMode = .shared
@@ -510,7 +553,7 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         pass.colorAttachments[0].texture = texture
         pass.colorAttachments[0].loadAction = .clear
         pass.colorAttachments[0].storeAction = .store
-        encode(into: pass, buffer: buffer, time: time, fade: 1, size: size, link: link)
+        encode(into: pass, buffer: buffer, frame: frame, fade: 1, size: size)
         buffer.commit()
         buffer.waitUntilCompleted()
         let width = texture.width, height = texture.height
@@ -528,12 +571,14 @@ final class TripRenderer: NSObject, MTKViewDelegate {
 /// The Metal view inside SwiftUI.
 private struct TripCanvas: NSViewRepresentable {
     var session: TripSession
+    var control: TripControl
 
     func makeCoordinator() -> TripRenderer? {
         let renderer = TripRenderer()
-        // Open in the dark with the worm, a few seconds before the first form arrives; a song
-        // that is playing overrides this with its own scene.
-        renderer?.firstScene = 0.55
+        renderer?.control = control
+        // Listening starts with the trip and stops with it; macOS asks permission the first time.
+        let tap = AudioTap()
+        if tap.start() { renderer?.audio = tap }
         return renderer
     }
 
@@ -550,11 +595,17 @@ private struct TripCanvas: NSViewRepresentable {
     func updateNSView(_ view: MTKView, context: Context) {
         context.coordinator?.session = session
     }
+
+    static func dismantleNSView(_ view: MTKView, coordinator: TripRenderer?) {
+        view.delegate = nil
+        coordinator?.audio?.stop()
+    }
 }
 
-/// The trip over the whole window: the visuals, and one quiet line saying what Claude is doing.
+/// The trip over the whole window: the visuals, three small controls, and one quiet line about Claude.
 struct TripView: View {
     var session: TripSession
+    @ObservedObject var control: TripControl
     var job: String
     var working: Bool
     var end: () -> Void
@@ -563,24 +614,51 @@ struct TripView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             Color.black
-            TripCanvas(session: session)
-            VStack(spacing: 3) {
-                Text(working ? job : "Claude is idle").font(Theme.mono(11.5, weight: .bold)).foregroundStyle(Theme.text.opacity(0.75))
+            TripCanvas(session: session, control: control)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: end)
+            VStack(spacing: 7) {
+                HStack(spacing: 8) {
+                    plate("chevron.left", "Previous form (←)") { control.skip(-1) }
+                    Button(action: control.toggleLock) {
+                        HStack(spacing: 6) {
+                            Image(systemName: control.locked ? "lock.fill" : "lock.open").font(.system(size: 10, weight: .heavy))
+                            Text(TripControl.names[min(TripControl.names.count - 1, max(0, control.scene))])
+                                .font(Theme.prose(12, bold: true)).lineLimit(1)
+                        }
+                        .foregroundStyle(control.locked ? Theme.ink : Theme.text)
+                        .padding(.horizontal, 12).frame(height: 26)
+                        .background(Capsule().fill(control.locked ? Theme.yellow : Color.white.opacity(0.14)))
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain).focusEffectDisabled()
+                    .help(control.locked ? "Locked on this form. Click or press L to let it change again." : "Click or press L to stay on this form.")
+                    .accessibilityLabel(control.locked ? "Unlock the form" : "Lock on this form")
+                    plate("chevron.right", "Next form (→ or Space)") { control.skip(1) }
+                }
+                Text(working ? job : "Claude is idle").font(Theme.mono(11, weight: .bold)).foregroundStyle(Theme.text.opacity(0.75))
                     .lineLimit(1).truncationMode(.middle)
                 if radio.isPlaying, let song = radio.now.line {
-                    Text("♪ \(song)").font(Theme.prose(11.5, bold: true)).foregroundStyle(Theme.yellow.opacity(0.85)).lineLimit(1)
+                    Text("♪ \(song)").font(Theme.prose(11, bold: true)).foregroundStyle(Theme.yellow.opacity(0.85)).lineLimit(1)
                 }
-                Text(working ? "You come back the moment Claude finishes. Any key ends the trip." : "Any key ends the trip.")
-                    .font(Theme.prose(11, italic: true)).foregroundStyle(Theme.text.opacity(0.5))
+                Text((control.listening ? "Moving with the sound." : "On its own clock: no sound heard.")
+                     + "   ← → change form   L lock   any other key ends" + (working ? "; so does Claude finishing" : ""))
+                    .font(Theme.prose(10.5, italic: true)).foregroundStyle(Theme.text.opacity(0.5)).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .padding(.horizontal, 16).padding(.vertical, 7)
-            .background(Capsule().fill(Color.black.opacity(0.45)))
-            .padding(.bottom, 18)
+            .padding(.horizontal, 16).padding(.vertical, 9)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.5)))
+            .padding(.bottom, 16)
             .opacity(session.ending == nil ? 1 : 0)
         }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: end)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Trip visualiser. \(working ? job : "Claude is idle"). Press any key to end it.")
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Trip visualiser. \(working ? job : "Claude is idle").")
+    }
+
+    private func plate(_ symbol: String, _ help: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 11, weight: .heavy)).foregroundStyle(Theme.text)
+                .frame(width: 30, height: 26).background(Capsule().fill(Color.white.opacity(0.14))).contentShape(Capsule())
+        }
+        .buttonStyle(.plain).focusEffectDisabled().help(help).accessibilityLabel(help)
     }
 }
