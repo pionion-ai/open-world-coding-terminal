@@ -255,6 +255,16 @@ enum Snapshot {
                 }
                 write(frame, name)
             }
+            // The opening melt, from a picture of a session window.
+            let before = ImageRenderer(content: window(working, width: 1240, height: 760).environment(\.colorScheme, .dark))
+            before.scale = 2
+            if let picture = before.cgImage {
+                trip.setPage(picture)
+                for (name, progress) in [("melt-1", 0.3), ("melt-2", 0.55), ("melt-3", 0.78), ("melt-4", 0.93)] {
+                    write(TripRenderer.Frame(time: 6, showing: 1, coming: 1, energy: 0.3, intro: Float(progress),
+                                             introTime: Float(progress * TripRenderer.introSeconds)), name)
+                }
+            }
             let look = TripLink.signature(title: "Neon Causeway", artist: "The Tidewaters")
             write(TripRenderer.Frame(time: 60, showing: 3, coming: 5, cut: 0.5, energy: 0.7, hue: Float(look.hue), saturation: Float(look.saturation),
                                      bass: 0.5, treble: 0.4, bands: bands, spectrum: 0.85), "cut-with-song-colours")

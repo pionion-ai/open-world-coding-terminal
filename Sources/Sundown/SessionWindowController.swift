@@ -1051,7 +1051,17 @@ final class SessionWindowController: NSWindowController, NSWindowDelegate, Local
         model.radioOpen = false
         tripTimer?.invalidate()
         model.tripControl = TripControl()
+        // A picture of the window as it is now: the trip opens by melting it.
+        model.tripControl.snapshot = windowPicture()
         model.trip = TripSession(start: Date())
+    }
+
+    /// The window's own contents as an image. Drawn by the app from its own views; nothing of the screen is captured.
+    private func windowPicture() -> CGImage? {
+        guard let view = window?.contentView, view.bounds.width > 1,
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        return rep.cgImage
     }
 
     /// Explains why the Trip wants to hear the Mac's sound and what happens to it. Returns the answer.

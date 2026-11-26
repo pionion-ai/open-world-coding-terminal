@@ -39,6 +39,8 @@ final class TripControl: ObservableObject {
     @Published var showsSpectrum = false
     /// The controls are kept off screen even when the pointer moves (H toggles it).
     @Published var menuHidden = false
+    /// A picture of the window as it was when the trip began: the trip opens by melting it.
+    var snapshot: CGImage?
     /// Steps waiting to be taken by the renderer: +1 next form, -1 previous.
     var pendingSkips: [Int] = []
 
@@ -61,8 +63,9 @@ enum TripShader {
     // a: time, fade, beat swell, energy          b: width, height, warp, gain
     // c: hue turn, saturation, form shown, form being cut to
     // d: how far the cut has gone, bass, treble, how strongly to draw the spectrum
+    // e: how far the opening melt has gone (0...1), whether there is a picture to melt, seconds since the start
     // s0...s3: sixteen frequency bands, low to high
-    struct Uniforms { float4 a; float4 b; float4 c; float4 d; float4 s0; float4 s1; float4 s2; float4 s3; };
+    struct Uniforms { float4 a; float4 b; float4 c; float4 d; float4 e; float4 s0; float4 s1; float4 s2; float4 s3; };
     struct Raster { float4 position [[position]]; float2 uv; };
 
     vertex Raster trip_vertex(uint vid [[vertex_id]]) {
@@ -321,7 +324,40 @@ enum TripShader {
         return acid(float(i) / 16.0 + t * 0.04) * bar * inSlot * (0.35 + 0.65 * v);
     }
 
-    fragment float4 trip_fragment(Raster in [[stage_in]], constant Uniforms &u [[buffer(0)]]) {
+    static float hash1(float2 p) { return fract(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
+
+    // The opening: the window as it was, going wrong. First each character trembles and swells by
+    // itself, then the colours come apart, then the whole page swims, twists and is drawn into the centre.
+    static float3 melt(texture2d<float> page, float2 uv, float2 res, float k, float t) {
+        constexpr sampler smp(filter::linear, address::clamp_to_edge);
+        float shake = k * k;
+        float2 cellSize = float2(18.0, 36.0) / res;                  // about one character
+        float2 cell = floor(uv / cellSize);
+        float2 inCell = uv / cellSize - cell - 0.5;
+        float h = hash1(cell);
+        float tick = floor(t * 14.0);
+        float2 jitter = (float2(hash1(cell + tick), hash1(cell.yx + tick + 7.0)) - 0.5) * shake * 1.1;
+        float swell = 1.0 + sin(t * 9.0 + h * 40.0) * shake * 0.85;
+        float2 q = (cell + 0.5 + (inCell + jitter) / swell) * cellSize;
+
+        float aspect = res.x / res.y;
+        float2 c = q - 0.5;
+        c.x *= aspect;
+        float r = length(c);
+        float deep = k * k * k;
+        c = spin(c, deep * 5.5 * (1.25 - r)) * (1.0 + deep * 1.6);    // twist, and fall inward
+        c.x /= aspect;
+        q = c + 0.5;
+        q += shake * 0.022 * float2(sin(q.y * 38.0 + t * 6.0), cos(q.x * 31.0 - t * 5.0));
+
+        float split = shake * 0.014;
+        float3 col = float3(page.sample(smp, q + float2(split, 0.0)).r, page.sample(smp, q).g, page.sample(smp, q - float2(split, 0.0)).b);
+        float inside = step(0.0, q.x) * step(q.x, 1.0) * step(0.0, q.y) * step(q.y, 1.0);
+        col = turnHue(col * inside, shake * 0.85 + sin(t * 3.0) * shake * 0.12);
+        return col * (1.0 + shake * 0.9);                             // the letters start to glow
+    }
+
+    fragment float4 trip_fragment(Raster in [[stage_in]], constant Uniforms &u [[buffer(0)]], texture2d<float> page [[texture(0)]]) {
         float t = u.a.x;
         float energy = u.a.w;
         float bass = u.d.y, treble = u.d.z;
@@ -361,6 +397,12 @@ enum TripShader {
         col = pow(col, float3(0.92));
         float vignette = smoothstep(1.9, 0.35, length(p0));
         col *= 0.35 + 0.65 * vignette;
+        if (u.e.y > 0.5 && u.e.x < 1.0) {
+            float k = u.e.x;
+            float3 before = melt(page, float2(in.uv.x, 1.0 - in.uv.y), res, k, u.e.z);
+            float through = smoothstep(0.4, 1.0, k);
+            col = mix(before, col + before * (1.0 - through) * 0.7, through);
+        }
         return float4(col * u.a.y, 1.0);
     }
     """
@@ -374,6 +416,7 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         var b: SIMD4<Float>
         var c: SIMD4<Float>
         var d: SIMD4<Float>
+        var e: SIMD4<Float>
         var s0: SIMD4<Float>
         var s1: SIMD4<Float>
         var s2: SIMD4<Float>
@@ -395,6 +438,9 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         var treble: Float = 0
         var bands = [Float](repeating: 0, count: SpectrumAnalyzer.bandCount)
         var spectrum: Float = 0
+        /// 0...1 through the opening melt; 1 when it is over or there was no picture to melt.
+        var intro: Float = 1
+        var introTime: Float = 0
     }
 
     let device: MTLDevice
@@ -412,6 +458,37 @@ final class TripRenderer: NSObject, MTKViewDelegate {
     private var beatsSeen = 0
     private var swell: Float = 0
     static let cutSeconds: TimeInterval = 2.0
+    /// How long the window takes to melt into the trip.
+    static let introSeconds: TimeInterval = 3.4
+    /// The window as it was, or a single black pixel when there is nothing to melt.
+    private var page: MTLTexture?
+    private var hasPage = false
+
+    /// Gives the renderer the picture the trip opens on.
+    func setPage(_ image: CGImage?) {
+        guard let image else { return }
+        // Redrawn into plain 8-bit pixels first: whatever format the picture arrived in, this one always uploads.
+        let width = min(image.width, 4096), height = min(image.height, 4096)
+        guard width > 0, height > 0 else { return }
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let info = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+        let drawn = pixels.withUnsafeMutableBytes { bytes -> Bool in
+            guard let context = CGContext(data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info) else { return false }
+            context.setFillColor(CGColor(red: 0.078, green: 0.043, blue: 0.18, alpha: 1))     // the app's night indigo, behind anything see-through
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+        guard drawn, let texture = device.makeTexture(descriptor: descriptor) else {
+            NSLog("Sundown: the trip could not use the window picture")
+            return
+        }
+        texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: pixels, bytesPerRow: width * 4)
+        page = texture
+        hasPage = true
+    }
 
     init?(device: MTLDevice? = MTLCreateSystemDefaultDevice()) {
         guard let device, let queue = device.makeCommandQueue() else { return nil }
@@ -428,6 +505,9 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         }
         self.device = device
         self.queue = queue
+        super.init()
+        let blank = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 1, height: 1, mipmapped: false)
+        page = device.makeTexture(descriptor: blank)
     }
 
     /// How visible the trip is at a moment: it eases in at the start and out once told to end.
@@ -445,10 +525,12 @@ final class TripRenderer: NSObject, MTKViewDelegate {
                                 b: SIMD4(Float(size.width), Float(size.height), 0.014 + 0.02 * frame.level, 0.82 + 0.3 * frame.level),
                                 c: SIMD4(frame.hue, frame.saturation, Float(frame.showing), Float(frame.coming)),
                                 d: SIMD4(frame.cut, frame.bass, frame.treble, frame.spectrum),
+                                e: SIMD4(frame.intro, hasPage ? 1 : 0, frame.introTime, 0),
                                 s0: four(0), s1: four(4), s2: four(8), s3: four(12))
         guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+        encoder.setFragmentTexture(page, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
     }
@@ -460,7 +542,10 @@ final class TripRenderer: NSObject, MTKViewDelegate {
               let buffer = queue.makeCommandBuffer() else { return }
         let now = Date()
         direct(at: now)
-        encode(into: pass, buffer: buffer, frame: frame, fade: Self.fade(session, at: now), size: view.drawableSize)
+        // With a picture to melt there is nothing to fade in from: the trip starts as the window itself.
+        var fade = Self.fade(session, at: now)
+        if hasPage, session.ending == nil { fade = 1 }
+        encode(into: pass, buffer: buffer, frame: frame, fade: fade, size: view.drawableSize)
         buffer.present(drawable)
         buffer.commit()
     }
@@ -472,6 +557,8 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         lastFrame = now
         let since = now.timeIntervalSince(session.start)
         let ease = min(1, dt * 1.2)
+        frame.intro = hasPage ? Float(min(1, since / Self.introSeconds)) : 1
+        frame.introTime = Float(since)
         let radio = RadioModel.shared
         let playing = radio.now
         let heard = audio?.levels
@@ -589,6 +676,7 @@ private struct TripCanvas: NSViewRepresentable {
     func makeCoordinator() -> TripRenderer? {
         let renderer = TripRenderer()
         renderer?.control = control
+        renderer?.setPage(control.snapshot)
         // Listening happens only if the person said yes to it, starts with the trip and stops with it.
         if Prefs.tripFollowsSound == true {
             let tap = AudioTap()
