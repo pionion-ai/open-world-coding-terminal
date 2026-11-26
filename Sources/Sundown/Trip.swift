@@ -112,7 +112,8 @@ enum TripShader {
     // a: time, fade, beat swell, energy          b: width, height, warp, gain
     // c: hue turn, saturation, form shown, form being cut to
     // d: how far the cut has gone, bass, treble, how strongly to draw the spectrum
-    // e: how far the opening melt has gone (0...1), whether there is a picture to melt, seconds since the start
+    // e: how far the opening melt has gone (0...1), whether there is a picture to melt, seconds since the start,
+    //    how strongly the forms react to the spectrum (0 when nothing is heard)
     // s0...s3: sixteen frequency bands, low to high
     struct Uniforms { float4 a; float4 b; float4 c; float4 d; float4 e; float4 s0; float4 s1; float4 s2; float4 s3; };
     struct Raster { float4 position [[position]]; float2 uv; };
@@ -360,6 +361,13 @@ enum TripShader {
         return v[i & 3];
     }
 
+    // The strength of the spectrum at a point along it (0 bass ... 1 treble), smoothed between bands.
+    static float spectrumAt(Uniforms u, float x) {
+        float f = clamp(x, 0.0, 1.0) * 15.0;
+        int i = int(f);
+        return mix(band(u, i), band(u, min(15, i + 1)), fract(f));
+    }
+
     // The sound itself, drawn as a ring of bars: bass at the top, treble at the bottom, mirrored left and right.
     static float3 spectrumRing(Uniforms u, float2 p, float t) {
         float r = length(p);
@@ -419,9 +427,22 @@ enum TripShader {
         float dark = (showing == 0 ? 1.0 - cut : 0.0) + (coming == 0 ? cut : 0.0);
         float lit = 1.0 - dark;
 
-        // The beat and the bass move the picture's size, never its brightness.
-        float2 p = p0 * (1.0 - (0.022 * u.a.z + 0.05 * bass) * (0.3 + energy) * lit);
-        p += u.b.z * (0.25 + energy + bass * 0.9) * lit * float2(sin(p.y * 3.7 + t * 0.9), cos(p.x * 3.1 - t * 0.7));
+        // The spectrum, laid across the picture two ways. Outward from the centre: bass in the middle,
+        // treble at the edge (the other way round in the forms with depth, where the middle is far away).
+        // And round it: bass at the top, treble at the bottom, the same on both sides.
+        float react = u.e.w * lit;
+        float r0 = length(p0);
+        bool deep = (cut > 0.5 ? coming : showing) >= 6 || (cut > 0.5 ? coming : showing) == 4;
+        float along = clamp(r0 / 1.15, 0.0, 1.0);
+        float ringLevel = spectrumAt(u, deep ? 1.0 - along : along);
+        float sideLevel = spectrumAt(u, abs(atan2(p0.x, p0.y)) / 3.14159);
+
+        // The beat and the bass move the picture's size, never its brightness. Each band also pushes
+        // and pulls its own part of the picture, so the form itself bulges with the music.
+        // All of it is kept gentle: the picture leans with the music, it does not jolt on every beat.
+        float2 p = p0 * (1.0 - (0.008 * u.a.z + 0.02 * bass) * (0.3 + energy) * lit);
+        p *= 1.0 - react * (0.05 * (ringLevel - 0.35) + 0.03 * (sideLevel - 0.35));
+        p += u.b.z * (0.25 + energy + bass * 0.3) * lit * float2(sin(p.y * 3.7 + t * 0.9), cos(p.x * 3.1 - t * 0.7));
 
         float3 col = scene(showing, p, t);
         if (cut > 0.0) col = mix(col, scene(coming, p, t), cut);
@@ -432,6 +453,9 @@ enum TripShader {
             float2 q = fold(spin(p, -t * 0.08), 6.0) * 1.25;
             col += scene(partnerOf(cut > 0.5 ? coming : showing), q, t * 0.8 + 11.0) * blend;
         }
+        // Each part of the picture is as bright as its band is loud. The change follows the sound's own
+        // smoothed level, so it swells and fades; it does not flash.
+        col *= mix(1.0, 0.5 + 1.05 * ringLevel, react * 0.8);
         // Treble puts a fine shimmer on whatever is already bright.
         col *= 1.0 + treble * 0.5 * lit * (0.5 + 0.5 * sin(dot(p, float2(43.0, 57.0)) + t * 7.0));
         col += spectrumRing(u, p0, t) * u.d.w * lit;
@@ -490,6 +514,8 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         /// 0...1 through the opening melt; 1 when it is over or there was no picture to melt.
         var intro: Float = 1
         var introTime: Float = 0
+        /// 0...1: how strongly the forms follow the spectrum. Zero unless sound is being heard.
+        var reactive: Float = 0
     }
 
     let device: MTLDevice
@@ -596,7 +622,7 @@ final class TripRenderer: NSObject, MTKViewDelegate {
                                 b: SIMD4(Float(size.width), Float(size.height), 0.014 + 0.02 * frame.level, 0.82 + 0.3 * frame.level),
                                 c: SIMD4(frame.hue, frame.saturation, Float(frame.showing), Float(frame.coming)),
                                 d: SIMD4(frame.cut, frame.bass, frame.treble, frame.spectrum),
-                                e: SIMD4(frame.intro, hasPage ? 1 : 0, frame.introTime, 0),
+                                e: SIMD4(frame.intro, hasPage ? 1 : 0, frame.introTime, frame.reactive),
                                 s0: four(0), s1: four(4), s2: four(8), s3: four(12))
         guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
         encoder.setRenderPipelineState(pipeline)
@@ -684,17 +710,20 @@ final class TripRenderer: NSObject, MTKViewDelegate {
         if listening, let heard {
             // The music is in charge: loudness is the energy, bass and treble move the picture.
             frame.energy += (max(0.12, heard.volume) - frame.energy) * min(1, dt * 3)
-            frame.bass += (heard.bass - frame.bass) * min(1, dt * 14)
-            frame.treble += (heard.treble - frame.treble) * min(1, dt * 10)
-            frame.bands = heard.bands
+            // Bass, treble and the bands are followed with a little lag, so a kick drum is a lean, not a jolt.
+            frame.bass += (heard.bass - frame.bass) * min(1, dt * 5)
+            frame.treble += (heard.treble - frame.treble) * min(1, dt * 6)
+            let follow = min(1, dt * 7)
+            frame.bands = zip(frame.bands, heard.bands).map { $0 + ($1 - $0) * follow }
+            frame.reactive += ((silent ? 0 : 1) - frame.reactive) * ease
             // The ring of bars is an extra, shown only when the person turns it on.
             frame.spectrum += ((silent || control?.showsSpectrum != true ? 0 : 0.6) - frame.spectrum) * ease
             if heard.beats != beatsSeen {
                 beatsSeen = heard.beats
                 swell = 1
             }
-            swell *= powf(0.004, dt)       // each beat's swell is gone in a quarter of a second
-            frame.swell = swell
+            swell *= powf(0.03, dt)                                    // a beat's swell takes about half a second to pass
+            frame.swell += (swell - frame.swell) * min(1, dt * 9)      // and rises softly, not at once
         } else {
             // No sound to go by: each form has its own intensity, and a steady 140 beats a minute while music plays.
             let target = TripShader.energy[cutStarted == nil ? frame.showing : frame.coming]
@@ -702,8 +731,10 @@ final class TripRenderer: NSObject, MTKViewDelegate {
             frame.bass *= 1 - ease
             frame.treble *= 1 - ease
             frame.spectrum *= 1 - ease
+            frame.reactive *= 1 - ease
             let beat = frame.time * 140 / 60
-            frame.swell = TripLink.pulses(playing.state) ? powf(1 - (beat - floorf(beat)), 3) * (0.7 + 0.6 * frame.level) : 0
+            let clockSwell = TripLink.pulses(playing.state) ? powf(1 - (beat - floorf(beat)), 2) * (0.7 + 0.6 * frame.level) : 0
+            frame.swell += (clockSwell - frame.swell) * min(1, dt * 9)
         }
         // The picture's own clock: slow in the quiet, quick when it is loud.
         frame.time += dt * (0.8 + 0.4 * frame.level) * (0.55 + 0.65 * frame.energy)

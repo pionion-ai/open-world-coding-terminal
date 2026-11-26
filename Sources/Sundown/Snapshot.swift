@@ -276,9 +276,14 @@ enum Snapshot {
                     frame.bass = 0.7
                     frame.treble = 0.5
                     frame.bands = bands
-                    frame.spectrum = 0.85
+                    frame.reactive = 1
                 }
                 write(frame, name)
+                // The same moment with a different sound, to show the form itself changing with it.
+                if index == 5 || index == 3 {
+                    frame.bands = bands.reversed()
+                    write(frame, name + "-treble-heavy")
+                }
             }
             // The opening melt, from a picture of a session window.
             let before = ImageRenderer(content: window(working, width: 1240, height: 760).environment(\.colorScheme, .dark))
@@ -292,7 +297,7 @@ enum Snapshot {
             }
             let look = TripLink.signature(title: "Neon Causeway", artist: "The Tidewaters")
             write(TripRenderer.Frame(time: 60, showing: 3, coming: 5, cut: 0.5, energy: 0.7, hue: Float(look.hue), saturation: Float(look.saturation),
-                                     bass: 0.5, treble: 0.4, bands: bands, spectrum: 0.85), "cut-with-song-colours")
+                                     bass: 0.5, treble: 0.4, bands: bands, reactive: 1), "cut-with-song-colours")
         } else {
             print("could not render the trip: no Metal device, or the shader failed to compile")
         }
