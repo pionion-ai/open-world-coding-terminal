@@ -2,3 +2,8 @@
 build/
 dist/
 .DS_Store
+# Personal photos and screenshots of personal accounts, and the large uncut demo take.
+site/social/avatar-x.jpg
+site/social/extra/avatar-photo.png
+site/social/extra/linkedin-preview.png
+site/social/extra/demo-full.mp4
