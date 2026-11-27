@@ -432,34 +432,49 @@ enum TripShader {
         return col * 0.75;
     }
 
-    // Inside a torus: a flight along the hollow of the ring, a tunnel that curves away for ever,
-    // its wall flowing round and along itself.
+    // The torus's track is not flat: it rises and dips round the ring, and the hills themselves
+    // drift, so the ride is never the same twice.
+    static float trackHeight(float around, float t) {
+        return 0.24 * sin(2.0 * around + t * 0.17) + 0.11 * sin(5.0 * around - t * 0.26);
+    }
+
+    // Inside a torus, as a roller coaster: a flight along the hollow of the ring, over its hills and
+    // dips, surging and slowing, while the whole thing rolls round us as if the ring were tumbling
+    // about its centre. The wall flows round and along itself.
     static float3 torus(float2 p, float t) {
         float tube = 0.5;
-        float along = t * 0.22;                                   // where we are round the ring
-        // The camera rides the centre line of the tube, weaving a little, and looks ahead along it.
-        float3 centre = float3(cos(along), 0.0, sin(along));
-        float3 ahead = float3(-sin(along), 0.0, cos(along));
-        float3 outward = float3(cos(along), 0.0, sin(along));
+        // Where we are round the ring. The speed surges and eases but never reverses.
+        float along = t * 0.24 + 0.5 * sin(t * 0.31) + 0.28 * sin(t * 0.17 + 1.0);
+        float height = trackHeight(along, t);
+        float slope = 0.48 * cos(2.0 * along + t * 0.17) + 0.55 * cos(5.0 * along - t * 0.26);   // how steeply the track climbs here
         float3 up = float3(0.0, 1.0, 0.0);
-        float3 ro = centre + outward * (0.16 * sin(t * 0.31)) + up * (0.14 * cos(t * 0.27));
-        float2 v = spin(p, 0.35 * sin(t * 0.19));
-        float3 rd = normalize(ahead * 0.9 + outward * v.x + up * v.y);
-        // Find the wall first, with a march that only measures distance (a couple of dozen cheap steps),
-        // and work out the pattern once, where the ray lands. Doing the pattern at every step, as the
-        // first version did, cost about ten times as much and made the whole app drag.
+        float3 ahead = normalize(float3(-sin(along), slope, cos(along)));    // nose up on the climbs, down on the drops
+        float3 above = normalize(up - ahead * dot(up, ahead));
+        float3 side = cross(above, ahead);
+        // The tumble: several slow turns of different lengths added together, so it has no pattern
+        // you can learn. Now and then they line up and it goes right over.
+        float roll = 1.5 * sin(t * 0.23) + 0.95 * sin(t * 0.41 + 2.0) + 0.6 * sin(t * 0.13 + 4.0);
+        float2 v = spin(p, roll);
+        // We swing wide in the tube as it rolls, and look into the turn.
+        float3 ro = float3(cos(along), height, sin(along)) + side * (0.2 * sin(roll * 0.8)) + above * (0.16 * cos(t * 0.29));
+        float3 rd = normalize(ahead * 0.85 + side * (v.x + 0.3 * sin(t * 0.27)) + above * (v.y + 0.22 * sin(t * 0.36 + 1.0)));
+
+        // Find the wall first, with a march that only measures distance, and work out the pattern once,
+        // where the ray lands. Doing the pattern at every step, as the first version did, cost about
+        // ten times as much and made the whole app drag.
         float dist = 0.0;
         float3 pos = ro;
-        for (int i = 0; i < 26; i++) {
+        for (int i = 0; i < 30; i++) {
             pos = ro + rd * dist;
-            float wall = tube - length(float2(length(pos.xz) - 1.0, pos.y));
+            float a = atan2(pos.z, pos.x);
+            float wall = tube - length(float2(length(pos.xz) - 1.0, pos.y - trackHeight(a, t)));
             if (wall < 0.003) break;
-            dist += wall * 0.92;
+            dist += wall * 0.7;                                    // shorter steps: the hills make the distance approximate
             if (dist > 4.5) break;
         }
         float ring = length(pos.xz) - 1.0;
         float around = atan2(pos.z, pos.x);
-        float through = atan2(pos.y, ring);
+        float through = atan2(pos.y - trackHeight(around, t), ring);
         float bands = smoothstep(0.2, 1.0, sin(around * 14.0 - t * 1.4) * sin(through * 6.0 + around * 3.0 + t * 0.7));
         float ribs = smoothstep(0.75, 1.0, sin(around * 28.0 - t * 2.2));
         float lines = smoothstep(0.9, 1.0, sin(through * 12.0 + t * 0.5));

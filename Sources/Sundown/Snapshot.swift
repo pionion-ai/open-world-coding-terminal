@@ -303,7 +303,7 @@ enum Snapshot {
             }
             // A squarer window, like a session window that is taller than it is wide-screen.
             for (form, name) in [(8, "torus"), (3, "metatron")] {
-                for (moment, time) in [("a", Float(83)), ("b", Float(87.5))] {
+                for (moment, time) in [("a", Float(83)), ("b", Float(87.5)), ("c", Float(94)), ("d", Float(101))] {
                     if let image = trip.still(TripRenderer.Frame(time: time, showing: form, coming: form, energy: 0.5, trail: TripShader.trail[form]),
                                               size: CGSize(width: 843, height: 709)),
                        let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
