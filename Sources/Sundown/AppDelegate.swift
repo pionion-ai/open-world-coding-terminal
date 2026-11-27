@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         NSApp.mainMenu = buildMenu()
         DebugCapture.installIfRequested()
         ScreenshotTour.startIfRequested(self)
+        DemoReel.startIfRequested(self)
         TripRenderer.warmUp()
         SessionWindowController.removeStaleSockets()
         NotificationCenter.default.addObserver(forName: .sundownFontChanged, object: nil, queue: .main) { [weak self] _ in

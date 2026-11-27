@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""A stand-in for Claude Code, used only to record Token Heist demos.
+
+It is not Claude: it reads what is typed, prints a canned coding session and
+reports canned events to the window, the same way Claude Code's hooks do. No
+network, no model, no cost. The app starts it when SUNDOWN_CLAUDE points here
+(see scripts/demo/record.sh).
+"""
+import json
+import os
+import socket
+import sys
+import termios
+import time
+import tty
+
+if "--version" in sys.argv:
+    print("0.0.0 (Token Heist demo stand-in)")
+    sys.exit(0)
+
+SOCKET = os.environ.get("SUNDOWN_SOCKET", "")
+CWD = os.getcwd()
+# macOS reports /tmp and /var by their real names; the app knows the folder by the short one.
+if CWD.startswith("/private/tmp/") or CWD.startswith("/private/var/"):
+    CWD = CWD[len("/private"):]
+PINK, TEAL, ORANGE, YELLOW, DIM, GREEN, RED, BOLD, OFF = (
+    "\033[38;5;205m", "\033[38;5;44m", "\033[38;5;215m", "\033[38;5;221m", "\033[2m",
+    "\033[38;5;114m", "\033[38;5;210m", "\033[1m", "\033[0m")
+state = {"model": "Fable 5.2", "cost": 0.0, "context": 4}
+
+
+def send(payload):
+    if not SOCKET:
+        return
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(1)
+            s.connect(SOCKET)
+            s.sendall(json.dumps(payload).encode() + b"\n")
+    except OSError:
+        pass
+
+
+def hook(name, **fields):
+    send({"hook_event_name": name, "cwd": CWD, **fields})
+
+
+def status(cost=None, context=None):
+    if cost is not None:
+        state["cost"] = cost
+    if context is not None:
+        state["context"] = context
+    send({"sundown_status": {
+        "model": {"display_name": state["model"]},
+        "workspace": {"current_dir": CWD},
+        "cost": {"total_cost_usd": state["cost"]},
+        "context_window": {"used_percentage": state["context"]},
+        "rate_limits": {"five_hour": {"used_percentage": 62}, "seven_day": {"used_percentage": 41}},
+    }})
+
+
+def out(text=""):
+    sys.stdout.write(text.replace("\n", "\r\n") + "\r\n")
+    sys.stdout.flush()
+
+
+def say(text, pause=0.5):
+    out(f"\n{PINK}●{OFF} {text}")
+    time.sleep(pause)
+
+
+def tool(name, tool_input, label, result, wait, tool_id=None, response=None):
+    fields = {"tool_name": name, "tool_input": tool_input}
+    if tool_id:
+        fields["tool_use_id"] = tool_id
+    hook("PreToolUse", **fields)
+    out(f"\n{TEAL}●{OFF} {BOLD}{label}{OFF}")
+    time.sleep(wait)
+    if result:
+        out(f"  {DIM}⎿{OFF}  {result}")
+    done = {"tool_name": name}
+    if tool_id:
+        done["tool_use_id"] = tool_id
+    if response:
+        done["tool_response"] = response
+    hook("PostToolUse", **done)
+
+
+def path(relative):
+    return os.path.join(CWD, relative)
+
+
+def todos(*items):
+    hook("PreToolUse", tool_name="TodoWrite",
+         tool_input={"todos": [{"content": text, "status": status_} for text, status_ in items]})
+    hook("PostToolUse", tool_name="TodoWrite")
+
+
+PLAN = ["Reproduce the failing login", "Patch token refresh in auth", "Add a regression test", "Run the full suite"]
+
+
+def plan(done, doing=True):
+    todos(*[(text, "completed" if i < done else "in_progress" if i == done and doing else "pending")
+            for i, text in enumerate(PLAN)])
+
+
+def fix_login_bug(prompt):
+    hook("UserPromptSubmit", prompt=prompt)
+    status(0.12, 9)
+    say("I'll reproduce the failure first, then look at how login refreshes its token.", 0.6)
+    plan(0)
+    tool("Bash", {"command": "npm test -- auth"}, "Bash(npm test -- auth)",
+         f"{RED}1 failed{OFF}, 12 passed  {DIM}login › refreshes an expired token{OFF}", 1.1)
+    plan(1)
+    status(0.31, 17)
+    tool("Read", {"file_path": path("src/auth/login.ts")}, "Read(src/auth/login.ts)", "Read 84 lines", 0.8)
+    hook("PreToolUse", tool_name="Agent", tool_use_id="helper-1",
+         tool_input={"subagent_type": "Explore", "description": "Find token refresh callers",
+                     "prompt": "Find token refresh callers"})
+    out(f"\n{TEAL}●{OFF} {BOLD}Explore(Find token refresh callers){OFF}\n  {DIM}⎿{OFF}  Running in the background")
+    time.sleep(0.5)
+    tool("Grep", {"pattern": "refreshToken", "path": path("src")}, 'Search(pattern: "refreshToken")',
+         "Found 7 matches in 3 files", 0.7)
+    status(0.58, 26)
+    tool("Edit", {"file_path": path("src/auth/login.ts")}, "Update(src/auth/login.ts)",
+         f"Updated with 2 additions and 1 removal\n"
+         f"       41 {RED}-  if (token) return token;{OFF}\n"
+         f"       41 {GREEN}+  if (token && !isExpired(token)) return token;{OFF}\n"
+         f"       42 {GREEN}+  await refresh(session);{OFF}", 1.2)
+    hook("PostToolUse", tool_name="Agent", tool_use_id="helper-1",
+         tool_response={"status": "completed", "agentId": "helper-1",
+                        "content": "refreshToken is called from 3 places: src/auth/login.ts, "
+                                   "src/auth/session.ts and src/api/client.ts. Only login.ts skips the expiry check."})
+    status(0.84, 33)
+    tool("Read", {"file_path": path("src/auth/session.ts")}, "Read(src/auth/session.ts)", "Read 131 lines", 1.3)
+    tool("Edit", {"file_path": path("src/auth/session.ts")}, "Update(src/auth/session.ts)",
+         f"Updated with 1 addition\n       18 {GREEN}+  export const isExpired = (t: Token) => t.expiresAt <= Date.now();{OFF}", 1.3)
+    plan(2)
+    status(1.02, 41)
+    tool("Write", {"file_path": path("tests/auth/refresh.test.ts")}, "Write(tests/auth/refresh.test.ts)",
+         "Wrote 38 lines", 1.3)
+    tool("WebFetch", {"url": "https://datatracker.ietf.org/doc/html/rfc6749#section-6"},
+         "Fetch(datatracker.ietf.org/doc/html/rfc6749)", "Received 12KB", 1.2)
+    plan(3)
+    status(1.24, 48)
+    tool("Bash", {"command": "npm test"}, "Bash(npm test)", f"{GREEN}146 passed{OFF}  {DIM}4.1s{OFF}", 1.6)
+    plan(4, doing=False)
+    say("Fixed. Login returned a cached token without checking that it had expired. "
+        "It now refreshes first,\n  and tests/auth/refresh.test.ts covers the case.", 0.3)
+    status(1.31, 52)
+    hook("Stop")
+
+
+def local(prompt):
+    hook("UserPromptSubmit", prompt=prompt)
+    words = prompt.split()
+    command = words[0]
+    if command == "/model":
+        names = {"opus": "Opus 5.5", "sonnet": "Sonnet 5.5", "haiku": "Haiku 5.5", "fable": "Fable 5.2"}
+        state["model"] = names.get(words[1].lower() if len(words) > 1 else "", state["model"])
+        out(f"  {DIM}⎿{OFF}  Set model to {BOLD}{state['model']}{OFF}")
+        status()
+    elif command == "/context":
+        used = state["context"]
+        cells = 40
+        filled = round(cells * used / 100)
+        out(f"  {DIM}⎿{OFF}  {BOLD}Context{OFF}  {used}% of 1M tokens")
+        out(f"     {ORANGE}{'█' * filled}{OFF}{DIM}{'░' * (cells - filled)}{OFF}")
+        out(f"     {PINK}■{OFF} Messages {used - 9}%   {TEAL}■{OFF} Tools 6%   {YELLOW}■{OFF} System 3%   {DIM}□ Free {100 - used}%{OFF}")
+    elif command in ("/exit", "/quit"):
+        out(f"  {DIM}⎿{OFF}  See you on the Tayelet.")
+        time.sleep(0.5)
+        sys.exit(0)
+    else:
+        out(f"  {DIM}⎿{OFF}  Done.")
+
+
+def read_line():
+    """Reads one line in raw mode, echoing printable keys and ignoring escape sequences."""
+    sys.stdout.write(f"\r\n{PINK}>{OFF} ")
+    sys.stdout.flush()
+    line = ""
+    while True:
+        ch = sys.stdin.read(1)
+        if ch == "":
+            sys.exit(0)
+        if ch in "\r\n":
+            sys.stdout.write("\r\n")
+            sys.stdout.flush()
+            return line.strip()
+        if ch == "\x03" or ch == "\x04":
+            sys.exit(0)
+        if ch == "\x7f":
+            if line:
+                line = line[:-1]
+                sys.stdout.write("\b \b")
+        elif ch == "\x1b":
+            continue
+        elif ch >= " ":
+            line += ch
+            sys.stdout.write(ch)
+        sys.stdout.flush()
+
+
+def main():
+    old = termios.tcgetattr(sys.stdin)
+    try:
+        tty.setraw(sys.stdin.fileno())
+        short = CWD.replace(os.environ.get("DEMO_HOME") or os.path.expanduser("~"), "~")
+        out(f"\n {ORANGE}✻{OFF} {BOLD}Claude Code{OFF}  {DIM}demo stand-in{OFF}")
+        out(f"   {DIM}{state['model']} · {short}{OFF}")
+        hook("SessionStart", source="startup")
+        status()
+        while True:
+            line = read_line()
+            if not line:
+                continue
+            if line.startswith("/"):
+                local(line)
+            else:
+                fix_login_bug(line)
+    finally:
+        termios.tcsetattr(sys.stdin, termios.TCSADRAIN, old)
+
+
+main()

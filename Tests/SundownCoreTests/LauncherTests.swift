@@ -21,6 +21,13 @@ final class LauncherTests: XCTestCase {
         XCTAssertEqual(status["command"] as? String, "'\(path)' status")
     }
 
+    func testOverrideIsTheOnlyCandidateTried() {
+        // /usr/bin/true answers --version with success, so it stands in for a working Claude Code.
+        XCTAssertEqual(Launcher.findClaude(candidates: [], override: "/usr/bin/true", onPath: { nil }), "/usr/bin/true")
+        XCTAssertNil(Launcher.findClaude(candidates: ["/usr/bin/true"], override: "/nowhere/claude", onPath: { "/usr/bin/true" }))
+        XCTAssertEqual(Launcher.findClaude(candidates: ["/usr/bin/true"], override: nil, onPath: { nil }), "/usr/bin/true")
+    }
+
     func testShellQuote() {
         XCTAssertEqual(Launcher.shellQuote("/a b/c"), "'/a b/c'")
         XCTAssertEqual(Launcher.shellQuote("it's"), #"'it'\''s'"#)

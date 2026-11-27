@@ -14,9 +14,18 @@ public enum Launcher {
                 "\(home)/.claude/local/claude"]
     }
 
+    /// Names a program to run in place of Claude Code: a stand-in for recording demos, or a build under test.
+    public static let overrideEnvironmentKey = "SUNDOWN_CLAUDE"
+    public static var environmentOverride: String? {
+        ProcessInfo.processInfo.environment[overrideEnvironmentKey].flatMap { $0.isEmpty ? nil : $0 }
+    }
+
     /// Returns the first candidate that exists and answers `--version` successfully.
+    /// With an override, only the override is tried: a demo must never fall back to the real Claude Code.
     public static func findClaude(candidates: [String] = defaultCandidates, timeout: TimeInterval = 5,
+                                  override: String? = environmentOverride,
                                   onPath: () -> String? = { pathLookup() }) -> String? {
+        if let override { return runs(override, timeout: timeout) ? override : nil }
         if let known = candidates.first(where: { runs($0, timeout: timeout) }) { return known }
         // Not in the usual places (an npm or nvm install, say): ask the login shell where it is.
         guard let found = onPath(), runs(found, timeout: timeout) else { return nil }
