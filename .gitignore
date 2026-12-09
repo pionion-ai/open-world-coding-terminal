@@ -2,8 +2,6 @@
 build/
 dist/
 .DS_Store
-# Personal photos and screenshots of personal accounts, and the large uncut demo take.
-site/social/avatar-x.jpg
-site/social/extra/avatar-photo.png
-site/social/extra/linkedin-preview.png
-site/social/extra/demo-full.mp4
+# Launch posts and what goes with them (texts, attachments, personal photos,
+# the uncut demo take) stay on your own machine.
+site/social/
