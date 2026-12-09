@@ -1,10 +1,9 @@
 # The crew
 
-Token Heist's commits are credited to its flamingo crew, the characters from the
-launch splash. They are fictional: mascots, not people or GitHub accounts.
-Their addresses use the reserved `.invalid` domain, so they can never belong
-to anyone. The person who actually pushed each commit is recorded as its
-committer.
+Token Heist's commits are written by its owner and credit its flamingo crew,
+the characters from the launch splash, as co-authors. The crew are fictional:
+mascots, not people or GitHub accounts. Their addresses use the reserved
+`.invalid` domain, so they can never belong to anyone.
 
 | Crew member | Seen in | Address used in commits |
 |---|---|---|
@@ -17,12 +16,10 @@ committer.
 | Byte | "The Crew": the chick with the helmet and laptop | `byte@sundown.invalid` |
 | Wrench | "The Crew": the chick with the wrench | `wrench@sundown.invalid` |
 
-To credit the whole crew on a commit, author it as one member and add the
-rest as co-authors:
-
-```sh
-git commit --author="Flo the Flamingo <flo@sundown.invalid>" -F message.txt
-```
-
-with lines such as `Co-authored-by: Sprint <sprint@sundown.invalid>` at the
-end of the message. `scripts/crew-commit.sh "message"` does this for you.
+To credit the crew on a commit, commit as yourself and end the message with a
+line for each member, such as
+`Co-authored-by: Sprint <sprint@sundown.invalid>`.
+`scripts/crew-commit.sh "message"` does this for you. It uses the name and
+address in git's configuration; set the address to your GitHub no-reply one
+(`git config user.email …@users.noreply.github.com`) so that GitHub credits
+your account without publishing a personal address.

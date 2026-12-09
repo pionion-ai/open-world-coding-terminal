@@ -308,3 +308,10 @@ shows as transparent in those pictures.
 
 Builder's handbook: `docs/PROJECT.md` (architecture, verified facts, past
 bugs, known gaps, open decisions). Design notes: `docs/superpowers/`.
+
+## Licence
+
+MIT, see `LICENSE`. It covers the code and the artwork made for this project.
+The two reference photographs in `Art/reference/` keep their own
+CC BY-SA 2.0 licences (see `Art/reference/SOURCES.md`), and the libraries the
+app builds on keep theirs (see `THIRD-PARTY-NOTICES.md`).
