@@ -8,9 +8,11 @@ It refuses a commit or a push that carries:
   * a home folder path that names a real account (/Users/<name>)
   * a link to a social network
   * talk of somebody's family
+  * a note about what the project's owner said, liked or asked for
   * text in Cyrillic or Hebrew (this project is written in English; text in
     another script here has so far only ever been a personal note or a post)
-  * a file that belongs to the launch posts, a personal photo, a local
+  * a file that belongs to the launch posts or to the private working notes
+    (the handbook, design notes, plans and reviews), a personal photo, a local
     environment file, a repository backup or a signing key
 
 Each owner can add private patterns of their own (a real name, an address, a
@@ -61,9 +63,16 @@ FAMILY = re.compile(
 )
 
 # Cyrillic and Hebrew, written as code points so that this file holds neither.
+# Working notes used to record who asked for what. The decision and its reason
+# are worth keeping; who said it is not.
+ABOUT_OWNER = re.compile(r"\bthe owner\b|\bfrom the user:", re.I)
+
 OTHER_SCRIPT = re.compile("[%s-%s%s-%s]{2,}" % (chr(0x0400), chr(0x04FF), chr(0x0590), chr(0x05FF)))
 
 FORBIDDEN_PATHS = [
+    (re.compile(r"(^|/)notes(/|$)"), "part of the private working notes"),
+    (re.compile(r"(^|/)docs/(superpowers|reviews)(/|$)"), "a design note, plan or review: those go in notes/"),
+    (re.compile(r"(^|/)docs/(PROJECT|PUBLISHING)\.md$"), "the handbook: it lives in notes/"),
     (re.compile(r"(^|/)site/social(/|$)"), "launch posts and their attachments"),
     (re.compile(r"(^|/)\.env(\.|$)"), "a local environment file"),
     (re.compile(r"\.bundle$"), "a repository backup"),
@@ -136,6 +145,9 @@ class Check:
         match = FAMILY.search(line)
         if match:
             self.report(where, "talk of somebody's family", match.group(0))
+        match = ABOUT_OWNER.search(line)
+        if match:
+            self.report(where, "a note about the project's owner", match.group(0))
         match = OTHER_SCRIPT.search(line)
         if match:
             self.report(where, "text in Cyrillic or Hebrew", match.group(0))

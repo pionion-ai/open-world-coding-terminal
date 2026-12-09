@@ -48,6 +48,9 @@ refused "talk of family" commit_file a.md "Thanks to our kids, who drew the firs
 # Two Cyrillic words, spelt as bytes so that this file holds none.
 cyrillic="$(printf '\320\277\321\200\320\270\320\262\320\265\321\202 \320\274\320\270\321\200')"
 refused "text in Cyrillic" commit_file a.md "$cyrillic"; undo
+refused "a note about the owner" commit_file a.md "The owner found the first version too busy."; undo
+refused "a design note outside the private notes" commit_file docs/superpowers/specs/idea.md "A harmless line."; undo
+refused "a file from the private notes" commit_file notes/PROJECT.md "A harmless line."; undo
 refused "a file among the launch posts" commit_file site/social/POST.md "A harmless line."; undo
 refused "a local environment file" commit_file .env "KEY=value"; undo
 refused "a personal photo" commit_file site/avatar-me.jpg "not really a picture"; undo

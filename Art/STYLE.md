@@ -17,7 +17,6 @@ setting into the Mediterranean, white Bauhaus balconies and neon.
 | `style/style-key-boulevard.png` | The first key image; kept only as the style reference the Tayelet key was drawn from |
 | `style/style-key-tayelet-v1.png`, `-v2.png` | Earlier Tayelet attempts with the wrong buildings; kept for comparison |
 | `style/mascot-sheet.png` | The flamingo's design and its ten poses |
-| `style/ui-concept.png` | Target layout: how art and interface sit together |
 
 Every later asset is generated with these attached as references. That,
 not the wording of a prompt, is what keeps the set consistent.
@@ -84,7 +83,7 @@ Prompts live in `Art/prompts.json`. Generate with
 |---|---|---|
 | `style-key` | reference only | done |
 | `mascot-sheet` | reference only | done |
-| `ui-concept` | reference only | done |
+| `ui-concept` | layout sketch, reference only | not kept in the repository |
 | `backdrop-terminal` | the dusk scene behind the terminal | to generate |
 | `intro-card` | launch splash, slide 2 | done |
 | `splash-locals` | launch splash: three flamingos down on one knee before an elegant flamingo, asking "Where are you from?" (the one asset with lettering) | done |

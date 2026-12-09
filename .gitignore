@@ -6,6 +6,10 @@ dist/
 .env
 .env.*
 *.bundle
+# The handbook, design notes, plans and reviews are a separate private
+# repository checked out here; a generated layout sketch stays local too.
+notes/
+Art/style/ui-concept.png
 # Launch posts and what goes with them (texts, attachments, personal photos,
 # the uncut demo take) stay on your own machine.
 site/social/
