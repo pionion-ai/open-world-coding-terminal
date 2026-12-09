@@ -2,6 +2,10 @@
 build/
 dist/
 .DS_Store
+# Local environment files and repository backups never belong here.
+.env
+.env.*
+*.bundle
 # Launch posts and what goes with them (texts, attachments, personal photos,
 # the uncut demo take) stay on your own machine.
 site/social/

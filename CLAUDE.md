@@ -20,3 +20,9 @@ Rules for working here:
 - Commits credit the flamingo crew: `scripts/crew-commit.sh "message"`
   (see `CREW.md`).
 - User-facing name is "Token Heist"; "Sundown" stays in code only.
+- Nothing personal goes into the repository, a commit message or a
+  screenshot: no personal e-mail address, real name, home folder path,
+  family, social accounts or launch posts. `scripts/privacy-check.py` checks
+  every commit and push through the hooks in `scripts/hooks`
+  (`git config core.hooksPath scripts/hooks` in a new clone). Never use
+  `--no-verify`; if a rule is wrong, change the rule and say so.

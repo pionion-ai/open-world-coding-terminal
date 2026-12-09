@@ -1,0 +1,16 @@
+# Checks every push for personal things: see scripts/privacy-check.py.
+# The hooks in scripts/hooks stop them before they leave a machine; this
+# catches a push from a copy where the hooks were never switched on.
+name: Privacy check
+on:
+  push:
+permissions:
+  contents: read
+jobs:
+  privacy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: python3 scripts/privacy-check.py --all

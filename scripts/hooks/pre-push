@@ -1,0 +1,19 @@
+#!/bin/sh
+# Refuses a push whose commits carry something personal, however they were
+# made. See scripts/privacy-check.py. Git passes the remote's name as $1 and
+# one line for each ref on standard input:
+#   <local ref> <local sha> <remote ref> <remote sha>
+check="$(git rev-parse --show-toplevel)/scripts/privacy-check.py"
+gone=0000000000000000000000000000000000000000
+status=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ "$local_sha" = "$gone" ] && continue          # a ref is being deleted
+    if [ "$remote_sha" != "$gone" ] && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+        python3 "$check" --commits "$local_sha" "^$remote_sha" || status=1
+    else
+        # A new ref, or the remote holds history this copy has never seen:
+        # check everything the remote is not already known to have.
+        python3 "$check" --commits "$local_sha" --not --remotes="$1" || status=1
+    fi
+done
+exit $status

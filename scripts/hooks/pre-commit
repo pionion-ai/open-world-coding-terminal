@@ -1,0 +1,3 @@
+#!/bin/sh
+# Refuses a commit that carries something personal. See scripts/privacy-check.py.
+exec python3 "$(git rev-parse --show-toplevel)/scripts/privacy-check.py" --staged
