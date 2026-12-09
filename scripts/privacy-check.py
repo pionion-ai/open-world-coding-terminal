@@ -12,8 +12,8 @@ It refuses a commit or a push that carries:
   * text in Cyrillic or Hebrew (this project is written in English; text in
     another script here has so far only ever been a personal note or a post)
   * a file that belongs to the launch posts or to the private working notes
-    (the handbook, design notes, plans and reviews), a personal photo, a local
-    environment file, a repository backup or a signing key
+    (the handbook, design notes, plans and reviews), an art draft, a personal
+    photo, a local environment file, a repository backup or a signing key
 
 Each owner can add private patterns of their own (a real name, an address, a
 handle) to `.git/info/private-patterns`, one regular expression per line.
@@ -74,6 +74,7 @@ FORBIDDEN_PATHS = [
     (re.compile(r"(^|/)docs/(superpowers|reviews)(/|$)"), "a design note, plan or review: those go in notes/"),
     (re.compile(r"(^|/)docs/(PROJECT|PUBLISHING)\.md$"), "the handbook: it lives in notes/"),
     (re.compile(r"(^|/)site/social(/|$)"), "launch posts and their attachments"),
+    (re.compile(r"(^|/)Art/(assets/earlier(/|$)|style/style-key-[^/]+$)"), "an art draft: those stay on your own machine"),
     (re.compile(r"(^|/)\.env(\.|$)"), "a local environment file"),
     (re.compile(r"\.bundle$"), "a repository backup"),
     (re.compile(r"\.(p12|pfx|mobileprovision|keychain|keychain-db)$", re.I), "a signing key"),

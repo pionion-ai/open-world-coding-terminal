@@ -52,6 +52,9 @@ refused "a note about the owner" commit_file a.md "The owner found the first ver
 refused "a design note outside the private notes" commit_file docs/superpowers/specs/idea.md "A harmless line."; undo
 refused "a file from the private notes" commit_file notes/PROJECT.md "A harmless line."; undo
 refused "a file among the launch posts" commit_file site/social/POST.md "A harmless line."; undo
+refused "an art draft" commit_file Art/assets/earlier/splash-big.png "not really a picture"; undo
+refused "an earlier key image" commit_file Art/style/style-key-first.png "not really a picture"; undo
+allowed "the final key image is committed" commit_file Art/style/style-key.png "not really a picture"
 refused "a local environment file" commit_file .env "KEY=value"; undo
 refused "a personal photo" commit_file site/avatar-me.jpg "not really a picture"; undo
 refused "an e-mail address in the commit message" git commit -q --allow-empty -m "Thanks to jane.roe@gmail.com"

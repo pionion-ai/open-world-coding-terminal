@@ -1,6 +1,6 @@
 # Sundown art direction
 
-Status: style locked by three key images in `Art/style/`. Nothing here is
+Status: style locked by two key images in `Art/style/`. Nothing here is
 wired into the app yet; the app still draws its art in code.
 
 ## The look in one line
@@ -14,12 +14,16 @@ setting into the Mediterranean, white Bauhaus balconies and neon.
 | File | What it fixes |
 |---|---|
 | `style/style-key.png` | The world: the Tel Aviv promenade at sunset |
-| `style/style-key-boulevard.png` | The first key image; kept only as the style reference the Tayelet key was drawn from |
-| `style/style-key-tayelet-v1.png`, `-v2.png` | Earlier Tayelet attempts with the wrong buildings; kept for comparison |
 | `style/mascot-sheet.png` | The flamingo's design and its ten poses |
 
 Every later asset is generated with these attached as references. That,
 not the wording of a prompt, is what keeps the set consistent.
+
+Drafts are not kept in the repository: the first key image
+(`style/style-key-boulevard.png`), two earlier attempts at the promenade,
+and the earlier versions of the splash pictures (`assets/earlier/`). Two
+prompts in `Art/prompts.json` still name a draft as a reference (`style-key`
+and `splash-locals`), so those two cannot be regenerated from a fresh clone.
 
 ## Rules
 
@@ -157,4 +161,4 @@ The three splash pictures were redrawn from themselves with one change each
 laptop, a feather wedged in the lid so it cannot close; the lady in the sun
 hat codes on a stickered laptop while being asked where she is from; the
 boss and the chicks ride with laptops open. The versions without laptops
-are in `Art/assets/earlier/`.
+are drafts and are not kept in the repository.

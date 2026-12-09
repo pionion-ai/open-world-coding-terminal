@@ -10,6 +10,10 @@ dist/
 # repository checked out here; a generated layout sketch stays local too.
 notes/
 Art/style/ui-concept.png
+# Art drafts: earlier versions of the splash pictures and the key images
+# that came before the final one.
+Art/assets/earlier/
+Art/style/style-key-*.png
 # Launch posts and what goes with them (texts, attachments, personal photos,
 # the uncut demo take) stay on your own machine.
 site/social/
