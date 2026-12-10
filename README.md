@@ -9,7 +9,11 @@ affiliated with or endorsed by Anthropic, Spotify or Apple; "Claude" and
 their owners'. In the source code the project goes by its codename,
 Sundown.
 
-![A Token Heist session](docs/screenshots/session.jpg)
+**[Download for Mac](https://github.com/pionion-ai/token-heist/releases/latest)** · [Project page](https://pionion-ai.github.io/token-heist/) · [Privacy](PRIVACY.md)
+
+[![Thirty seconds of a Token Heist session: a job runs, the HUD follows it, a weapon is acquired](docs/screenshots/demo.gif)](https://pionion-ai.github.io/token-heist/)
+
+The same half minute plays in full quality on the [project page](https://pionion-ai.github.io/token-heist/).
 
 | | |
 |---|---|
@@ -18,8 +22,8 @@ Sundown.
 
 ## Install
 
-1. Download `TokenHeist-<version>.dmg` from the releases page, open it and drag
-   Token Heist to Applications.
+1. Download `TokenHeist-<version>.dmg` from the
+   [latest release](https://github.com/pionion-ai/token-heist/releases/latest), open it and drag Token Heist to Applications.
 2. Open it, click a folder (or choose one), set the Loadout and press Start.
 
 **You need:** macOS 14 or later, on Apple silicon or Intel, and
@@ -34,7 +38,9 @@ Claude Code the app still opens, as a plain terminal.
 Decline any of them and the rest of the app keeps working. What the app does
 and does not do with your data is in [PRIVACY.md](PRIVACY.md).
 
-There is no automatic update: new versions appear on the releases page.
+There is no automatic update: new versions appear on the
+[releases page](https://github.com/pionion-ai/token-heist/releases). Releases and the project page are kept in their own
+repository, [pionion-ai/token-heist](https://github.com/pionion-ai/token-heist).
 
 ## Build it yourself
 
